@@ -7,7 +7,7 @@
 **拍好现场照片，整理好每个工程 · 免费 · 开源 · 无广告**
 
 <p>
-  <strong>简体中文</strong> &nbsp;|&nbsp; <a href="./README.en.md">English</a>
+  <strong>简体中文</strong> &nbsp;|&nbsp; <a href="./README.en.md">English</a> &nbsp;|&nbsp; <a href="https://github.com/toydream525/SiteCam#repo-header-actions">⭐ 给项目点 Star</a>
 </p>
 
 <p>

@@ -7,7 +7,7 @@
 **Engineering & Field Watermark Camera — Free · Open Source · Ad-Free**
 
 <p>
-  <a href="./README.md">简体中文</a> &nbsp;|&nbsp; <strong>English</strong>
+  <a href="./README.md">简体中文</a> &nbsp;|&nbsp; <strong>English</strong> &nbsp;|&nbsp; <a href="https://github.com/toydream525/SiteCam#repo-header-actions">⭐ Star on GitHub</a>
 </p>
 
 <p>
