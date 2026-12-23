@@ -11,12 +11,15 @@ class SnapshotPolicyTest {
         assertTrue(SnapshotPolicy.enabled(true, false))
         assertFalse(SnapshotPolicy.enabled(false, false))
     }
-    @Test fun snapshotKeepsTextResolutionAndAvoidsHeavyCompression() {
-        for (quality in PhotoQualityProfile.entries) {
-            val snapshot = SnapshotPolicy.profile(true, quality)
-            assertTrue(snapshot.maxLongEdge!! >= 1920)
-            assertTrue(snapshot.jpegQuality >= 85)
-            assertSame(quality, SnapshotPolicy.profile(false, quality))
+    @Test fun singleShotHonoursSelectedQualityAndBurstRetainsClear() {
+        for (quality in PhotoQualityProfile.entries.filter { it != PhotoQualityProfile.SMART }) {
+            assertSame(quality, SnapshotPolicy.profile(false, quality, false))
+            assertSame(PhotoQualityProfile.CLEAR, SnapshotPolicy.profile(true, quality, false))
         }
+    }
+    @Test fun smartQualityRespondsToCaptureConditions() {
+        val smart = PhotoQualityProfile.SMART
+        assertSame(PhotoQualityProfile.CLEAR, SnapshotPolicy.profile(false, smart, true))
+        assertSame(PhotoQualityProfile.ORIGINAL, SnapshotPolicy.profile(false, smart, false))
     }
 }

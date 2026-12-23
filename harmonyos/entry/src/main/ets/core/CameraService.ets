@@ -1,3 +1,4 @@
+import { sensor } from '@kit.SensorServiceKit';
 import { camera } from '@kit.CameraKit';
 import { media } from '@kit.MediaKit';
 import { image } from '@kit.ImageKit';
@@ -5,7 +6,8 @@ import { common } from '@kit.AbilityKit';
 import { fileIo as fs } from '@kit.CoreFileKit';
 import { BusinessError, deviceInfo } from '@kit.BasicServicesKit';
 import { nextSupportedFlashMode } from './FlashMode';
-import { CameraLensCapability, LensRole, buildReferenceZoomPresets, buildSessionZoomPresets, isValidZoomRatio, lensRoleFromPublicFacts, nativeLensForZoom, nearbyZoomPointFocalLength, referenceZoomFactor, referenceZoomFromSession, sessionZoomFromReference } from './CameraCapability';
+import { enableOpticalStabilization } from './CameraEnhancement';
+import { CameraLensCapability, LensRole, buildReferenceZoomPresets, buildSessionZoomPresets, isValidZoomRatio, lensRoleFromPublicFacts, matchedLogicalLensZoomPresets, nativeLensForZoom, nearbyZoomPointFocalLength, referenceZoomFactor, referenceZoomFromSession, sessionZoomFromReference, zoomPresetsWithLensEvidence } from './CameraCapability';
 
 interface CameraDiagnosticsLens {
   cameraId: string;
@@ -108,8 +110,23 @@ export class CameraService {
   private previewRotation: number=-1;
   private displayRotation: number=-1;
   private snapshotEnabled:boolean=true;
+  private burstResolution:boolean=false;
   private snapshotShutterSpeed:number=250;
   private shortExposureActive:boolean=false;
+  private previousGravity: sensor.GravityResponse | undefined = undefined;
+  private motionAt: number = 0;
+  private watchingGravity: boolean = false;
+  private sceneIso: number = 0;
+  private readonly onGravity = (value: sensor.GravityResponse): void => {
+    const last = this.previousGravity;
+    if (last && Math.hypot(value.x - last.x, value.y - last.y, value.z - last.z) > 0.7) {
+      this.motionAt = Date.now();
+    }
+    this.previousGravity = value;
+  };
+  smartQualityNeedsSmallerFrame(): boolean {
+    return this.lowLightFallback || this.sceneIso >= 800 || Date.now() - this.motionAt < 1500;
+  }
   private lowLightFallback:boolean=false;
   private exposureRetryAfter:number=0;
   private captureRequest:PhotoRequest|null=null;
@@ -269,7 +286,7 @@ export class CameraService {
   nativeZoomPresets(videoMode: boolean=this.videoMode): number[] {
     const active=this.lensCapabilities[this.index];
     if(!active||!this.session)return [];
-    const own=active.logical||videoMode&&!active.videoOutputCandidate?[]:buildReferenceZoomPresets(this.sessionZoomMin,this.sessionZoomMax,this.zoomReferenceFactor,[],true);
+    const own=active.logical?matchedLogicalLensZoomPresets(active,this.sessionZoomMin,this.sessionZoomMax,this.zoomReferenceFactor,this.zoomPointRatios,this.zoomPointEquivalentFocalLengths):videoMode&&!active.videoOutputCandidate?[]:buildReferenceZoomPresets(this.sessionZoomMin,this.sessionZoomMax,this.zoomReferenceFactor,[],true);
     if(this.recording||this.videoMode||(!active.logical&&!active.referenceZoomMapped))return own;
     const values=own.slice();
     for(let i=0;i<this.lensCapabilities.length;i++){
@@ -284,15 +301,15 @@ export class CameraService {
   availableZoomPresets(videoMode:boolean=this.videoMode):number[] {
     const active=this.lensCapabilities[this.index];
     if(!active||!this.session||(videoMode&&!active.videoOutputCandidate))return [];
-    const values=this.nativeZoomPresets(videoMode);
-    for(const value of buildSessionZoomPresets(this.sessionZoomMin,this.sessionZoomMax,this.zoomReferenceFactor,this.zoomPointRatios)){
-      if(!values.some((existing:number)=>Math.abs(existing-value)<0.0001))values.push(value);
-    }
-    return values.sort((a:number,b:number)=>a-b);
+    const native=this.nativeZoomPresets(videoMode);
+    const session=buildSessionZoomPresets(this.sessionZoomMin,this.sessionZoomMax,this.zoomReferenceFactor);
+    return zoomPresetsWithLensEvidence(session,native);
   }
 
   private zoomLensIndex(value: number, videoMode: boolean): number {
     if(this.recording||this.videoMode)return this.index;
+    const active=this.lensCapabilities[this.index];
+    if(active?.logical&&value>=this.zoomMin&&value<=this.zoomMax)return this.index;
     return nativeLensForZoom(this.usableLensView(),this.index,value,videoMode);
   }
   /**
@@ -450,7 +467,7 @@ export class CameraService {
       if(audio){cfg.audioSourceType=media.AudioSourceType.AUDIO_SOURCE_TYPE_MIC;cfg.profile.audioBitrate=128000;cfg.profile.audioChannels=1;cfg.profile.audioCodec=media.CodecMimeType.AUDIO_AAC;cfg.profile.audioSampleRate=48000;}
       await this.recorder.prepare(cfg);this.requireLifecycle(generation);const recorderSurface=await this.recorder.getInputSurface();this.requireLifecycle(generation);this.video=this.manager.createVideoOutput(profile,recorderSurface);
       if(!this.video)throw new Error('当前设备未提供录像输出');
-    } else {const profiles=caps.photoProfiles.filter(p=>p.format===camera.CameraFormat.CAMERA_FORMAT_JPEG);profiles.sort((a,b)=>{const da=Math.abs(a.size.width/a.size.height-4/3),db=Math.abs(b.size.width/b.size.height-4/3);return Math.abs(da-db)>.02?da-db:this.snapshotEnabled?Math.abs(a.size.width*a.size.height-2560*1920)-Math.abs(b.size.width*b.size.height-2560*1920):b.size.width*b.size.height-a.size.width*a.size.height;});const profile=profiles[0]||caps.photoProfiles[0];if(profile)ratio=profile.size.width/profile.size.height;this.photo=profile?this.manager.createPhotoOutput(profile):this.manager.createPhotoOutput();
+    } else {const profiles=caps.photoProfiles.filter(p=>p.format===camera.CameraFormat.CAMERA_FORMAT_JPEG);profiles.sort((a,b)=>{const da=Math.abs(a.size.width/a.size.height-4/3),db=Math.abs(b.size.width/b.size.height-4/3);return Math.abs(da-db)>.02?da-db:this.burstResolution?Math.abs(a.size.width*a.size.height-2560*1920)-Math.abs(b.size.width*b.size.height-2560*1920):b.size.width*b.size.height-a.size.width*a.size.height;});const profile=profiles[0]||caps.photoProfiles[0];if(profile)ratio=profile.size.width/profile.size.height;this.photo=profile?this.manager.createPhotoOutput(profile):this.manager.createPhotoOutput();
       this.photoSupported=!!this.photo;const outputEpoch=this.photoOutputEpoch;
       this.photo?.on('photoAvailable',async(err,value)=>{
         // The closure belongs to this output. A timed-out output is never reused.
@@ -466,16 +483,30 @@ export class CameraService {
       });
     }
     console.info('SITECAM_PROFILES photo='+caps.photoProfiles.map((v)=>v.size.width+'x'+v.size.height).join(',')+' preview='+caps.previewProfiles.map((v)=>v.size.width+'x'+v.size.height).join(','));const previews=caps.previewProfiles.slice().sort((a,b)=>{const da=Math.abs(a.size.width/a.size.height-ratio),db=Math.abs(b.size.width/b.size.height-ratio);return Math.abs(da-db)>.02?da-db:Math.abs(a.size.width-1280)-Math.abs(b.size.width-1280);});const pp=previews[0];if(!pp)throw new Error('没有可用预览配置');this.previewWidth=pp.size.width;this.previewHeight=pp.size.height;
-    this.preview=this.manager.createPreviewOutput(pp,surface);if(!this.preview)throw new Error('当前设备未提供相机预览输出');this.session=videoPath?this.manager.createSession(camera.SceneMode.NORMAL_VIDEO) as camera.VideoSession:this.manager.createSession(camera.SceneMode.NORMAL_PHOTO) as camera.PhotoSession;if(!this.session)throw new Error('当前设备未提供原生相机会话，请在支持相机的设备上拍摄');this.session!.beginConfig();this.session!.addInput(this.input);this.session!.addOutput(this.preview);if(this.photo)this.session!.addOutput(this.photo);if(this.video)this.session!.addOutput(this.video);await this.session!.commitConfig();this.requireLifecycle(generation);if(this.video&&this.recorder){const videoRotation=this.video.getVideoRotation(((rotation%360)+360)%360);await this.recorder.updateRotation(videoRotation);this.requireLifecycle(generation);}try{const previewRotation=this.preview.getPreviewRotation(rotation);console.info(`SITECAM_PREVIEW_ROTATION_REQUEST display=${rotation} result=${String(previewRotation)}`);if(previewRotation===undefined)console.warn('SITECAM_PREVIEW_ROTATION_UNAVAILABLE');else{this.preview.setPreviewRotation(previewRotation,true);this.previewRotation=previewRotation;this.displayRotation=rotation;}}catch(e){console.warn('SITECAM_PREVIEW_ROTATION '+(e as Error).message);}console.info(`SITECAM_PREVIEW_SIZE ${this.previewWidth}x${this.previewHeight} surface=${surface}`);this.session.on('focusStateChange',(error,state)=>{
+    this.preview=this.manager.createPreviewOutput(pp,surface);if(!this.preview)throw new Error('当前设备未提供相机预览输出');this.session=videoPath?this.manager.createSession(camera.SceneMode.NORMAL_VIDEO) as camera.VideoSession:this.manager.createSession(camera.SceneMode.NORMAL_PHOTO) as camera.PhotoSession;if(!this.session)throw new Error('当前设备未提供原生相机会话，请在支持相机的设备上拍摄');this.session!.beginConfig();this.session!.addInput(this.input);this.session!.addOutput(this.preview);if(this.photo)this.session!.addOutput(this.photo);if(this.video)this.session!.addOutput(this.video);await this.session!.commitConfig();this.requireLifecycle(generation);
+    // Configure the session before preview and recording start, so any supported
+    // optical stabilization applies to both streams without adding a crop.
+    const oisSession=this.session as camera.PhotoSession | camera.VideoSession;
+    const oisEnabled=enableOpticalStabilization(this.sdkApiVersion,
+      ()=>oisSession.isOISModeSupported(camera.OISMode.AUTO),
+      ()=>oisSession.setOISMode(camera.OISMode.AUTO));
+    console.info('SITECAM_OIS_AUTO '+oisEnabled);
+    if(this.video&&this.recorder){const videoRotation=this.video.getVideoRotation(((rotation%360)+360)%360);await this.recorder.updateRotation(videoRotation);this.requireLifecycle(generation);}try{const previewRotation=this.preview.getPreviewRotation(rotation);console.info(`SITECAM_PREVIEW_ROTATION_REQUEST display=${rotation} result=${String(previewRotation)}`);if(previewRotation===undefined)console.warn('SITECAM_PREVIEW_ROTATION_UNAVAILABLE');else{this.preview.setPreviewRotation(previewRotation,true);this.previewRotation=previewRotation;this.displayRotation=rotation;}}catch(e){console.warn('SITECAM_PREVIEW_ROTATION '+(e as Error).message);}console.info(`SITECAM_PREVIEW_SIZE ${this.previewWidth}x${this.previewHeight} surface=${surface}`);this.session.on('focusStateChange',(error,state)=>{
       if(generation!==this.lifecycleGeneration)return;
       if(error){this.onFocusChanged('unfocused');return;}
-      if(state===camera.FocusState.FOCUS_STATE_SCAN)this.onFocusChanged('focusing');
+      if(state===camera.FocusState.FOCUS_STATE_SCAN){this.motionAt=Date.now();this.onFocusChanged('focusing');}
       else if(state===camera.FocusState.FOCUS_STATE_FOCUSED)this.onFocusChanged('focused');
       else if(state===camera.FocusState.FOCUS_STATE_UNFOCUSED)this.onFocusChanged('unfocused');
     });await this.session!.start();this.requireLifecycle(generation);
     this.lowLightFallback=false;this.shortExposureActive=false;this.applySnapshotControls();
+    if (!videoPath) {
+      try {
+        sensor.on(sensor.SensorId.GRAVITY, this.onGravity, {interval: 200000000});
+        this.watchingGravity = true;
+      } catch (_) { /* Focus and ISO remain available without a gravity sensor. */ }
+    }
     if(!videoPath&&this.sdkApiVersion>=24){
-      try{const photoSession=this.session as camera.PhotoSession;const iso=photoSession.getSupportedIsoRange();const maxIso=Math.max(...iso);photoSession.onIsoInfoChange((info:camera.IsoInfo)=>{if(generation!==this.lifecycleGeneration||!this.snapshotEnabled||!info.iso)return;if(this.shortExposureActive&&info.iso>=maxIso*.9){this.lowLightFallback=true;this.exposureRetryAfter=Date.now()+2000;this.applySnapshotControls();}else if(this.lowLightFallback&&Date.now()>=this.exposureRetryAfter&&info.iso<maxIso*.25){this.lowLightFallback=false;this.applySnapshotControls();}});}catch(e){console.info('SITECAM_SNAPSHOT_ISO '+String(e));}
+      try{const photoSession=this.session as camera.PhotoSession;const iso=photoSession.getSupportedIsoRange();const maxIso=Math.max(...iso);photoSession.onIsoInfoChange((info:camera.IsoInfo)=>{if(generation!==this.lifecycleGeneration||!info.iso)return;this.sceneIso=info.iso;if(!this.snapshotEnabled)return;if(this.shortExposureActive&&info.iso>=maxIso*.9){this.lowLightFallback=true;this.exposureRetryAfter=Date.now()+2000;this.applySnapshotControls();}else if(this.lowLightFallback&&Date.now()>=this.exposureRetryAfter&&info.iso<maxIso*.25){this.lowLightFallback=false;this.applySnapshotControls();}});}catch(e){console.info('SITECAM_SNAPSHOT_ISO '+String(e));}
     }
     for(const capability of this.lensCapabilities)capability.active=false;const activeCapability=this.lensCapabilities[this.index];if(activeCapability){activeCapability.active=true;activeCapability.appAccessible=true;if(videoPath)activeCapability.videoSessionVerified=true;else activeCapability.photoSessionVerified=true;}if(videoPath)this.videoSupported=!!this.video;else this.photoSupported=!!this.photo;console.info('SITECAM_CAMERA rotation0='+this.photoRotation(0));this.sessionZoomMin=1;this.sessionZoomMax=1;this.sessionZoomRatio=1;this.zoomMin=1;this.zoomMax=1;this.zoomRatio=1;this.zoomEquivalentFocalLength=0;this.flash=false;this.flashMode='off';this.flashSupported=false;this.flashOffSupported=false;this.flashAutoSupported=false;this.flashOnSupported=false;this.flashTorchSupported=false;this.flashDiagnostics=`session=${videoPath?'video':'photo'} hasFlash=unknown`;try{const zoom=this.session!.getZoomRatioRange();if(zoom&&zoom.length){this.sessionZoomMin=Number.isFinite(zoom[0])&&zoom[0]>0?zoom[0]:1;this.sessionZoomMax=Number.isFinite(zoom[1])&&zoom[1]>=this.sessionZoomMin?zoom[1]:this.sessionZoomMin;}}catch(e){console.info('SITECAM_ZOOM_RANGE_UNAVAILABLE '+String(e));}this.zoomMin=referenceZoomFromSession(this.sessionZoomMin,this.zoomReferenceFactor);this.zoomMax=referenceZoomFromSession(this.sessionZoomMax,this.zoomReferenceFactor);this.readZoomPointInfos();this.zoomPresets=this.availableZoomPresets();const actualZoom=this.readZoomRatio();if(actualZoom!==null){this.sessionZoomRatio=actualZoom;this.zoomRatio=referenceZoomFromSession(actualZoom,this.zoomReferenceFactor);}this.zoom(wantedZoom);this.readFlashCapabilities();if(this.flashSupported&&!this.setFlashMode(wantedFlashMode,false))console.info('SITECAM_FLASH_RESTORE_UNCONFIRMED requested='+wantedFlashMode);this.updateActiveLensState(this.sessionZoomRatio);this.photoSessionReady=!!this.photo;this.scheduleDiagnosticsWrite();
   }
@@ -539,15 +570,15 @@ export class CameraService {
     if(actual!==null&&this.zoomReadbackTimer<0)this.applyZoomReadback(actual,this.zoomRequestToken,true);
     return this.zoomRatio;
   }
-  async configureSnapshot(enabled:boolean,shutterSpeed:number):Promise<void>{
-    const reopen=enabled!==this.snapshotEnabled&&!!this.session&&!this.videoMode;
-    this.setSnapshotMode(enabled,shutterSpeed);
+  async configureSnapshot(enabled:boolean,shutterSpeed:number,burst:boolean=false):Promise<void>{
+    const reopen=(enabled!==this.snapshotEnabled||burst!==this.burstResolution)&&!!this.session&&!this.videoMode;
+    this.setSnapshotMode(enabled,shutterSpeed,burst);
     if(reopen)await this.open(this.surface,'',false,this.displayRotation>=0?this.displayRotation:0);
   }
-  setSnapshotMode(enabled:boolean,shutterSpeed:number):void {
+  setSnapshotMode(enabled:boolean,shutterSpeed:number,burst:boolean=false):void {
     const speed=[125,250,500,1000].includes(shutterSpeed)?shutterSpeed:250;
     const changed=enabled!==this.snapshotEnabled||speed!==this.snapshotShutterSpeed;
-    this.snapshotEnabled=enabled;this.snapshotShutterSpeed=speed;
+    this.snapshotEnabled=enabled;this.snapshotShutterSpeed=speed;this.burstResolution=burst;
     // Re-applying manual exposure before every frame disturbs the running
     // session; only a real mode change needs to touch the controls.
     if(changed)this.applySnapshotControls();
@@ -788,6 +819,13 @@ export class CameraService {
   // would erase a just-recorded failure before the recovery open.
   async close():Promise<void>{this.lifecycleGeneration++;this.invalidatePhoto(new Error('相机已关闭'));for(let i=0;i<this.lensSessionUnusable.length;i++)this.lensSessionUnusable[i]=false;await this.enqueueLifecycle(()=>this.closeNow());}
   private async closeNow():Promise<void>{
+    if (this.watchingGravity) {
+      try { sensor.off(sensor.SensorId.GRAVITY, this.onGravity); } catch (_) {}
+      this.watchingGravity = false;
+    }
+    this.previousGravity = undefined;
+    this.motionAt = 0;
+    this.sceneIso = 0;
     if(this.session&&!this.videoMode&&this.sdkApiVersion>=24){try{(this.session as camera.PhotoSession).offIsoInfoChange();}catch(e){}}
     this.shortExposureActive=false;
     this.onFocusChanged('idle');

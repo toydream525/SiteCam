@@ -27,6 +27,6 @@ export function validateVideoOutput(source: VideoInfo, output: VideoInfo): void 
   const w = source.rotation % 180 ? source.height : source.width;
   const h = source.rotation % 180 ? source.width : source.height;
   if (output.width !== w || output.height !== h || output.rotation % 360 !== 0) throw new Error('视频成品方向或尺寸不一致');
-  if (Math.abs(output.duration-source.duration) > Math.max(150,source.duration*.01)) throw new Error('视频成品时长不完整');
+  if (Math.abs(output.duration-source.duration) > Math.min(500,Math.max(150,source.duration*.01))) throw new Error('视频成品时长不完整');
   if (source.audio !== output.audio) throw new Error('视频成品音轨不一致');
 }

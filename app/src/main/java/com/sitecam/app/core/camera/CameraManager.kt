@@ -99,27 +99,50 @@ class CameraManager(private val context: Context) {
     private var zoomRequestGeneration = 0L
     private var exposureCompensationEv = 0.0
     @Volatile private var snapshotEnabled = true
+    @Volatile private var burstResolution = false
     @Volatile private var snapshotShutterSpeed = 250
     @Volatile private var exposurePrioritySupported = false
     @Volatile private var exposurePriorityActive = false
     @Volatile private var exposurePriorityPausedUntil = 0L
 
+    private val vendorPhotos = VendorPhotoExtensions()
+    private var smartQuality = true
+    @Volatile private var extensionActive = false
+    private var oisSupported = false
+
+    private fun wantsExtension() = VendorPhotoPolicy.enabled(
+        smartQuality, snapshotEnabled, burstResolution, zoomRequiresVideo, currentFlashMode
+    )
+
+    private fun rebindCurrent() {
+        val owner = lifecycleOwnerRef ?: return
+        val view = previewViewRef ?: return
+        if (camera == null || _videoRecordingState.value != VideoRecordingState.IDLE) return
+        val zoom = _currentZoomRatio.value
+        if (!bindCameraUseCases(owner, view, currentLensFacing, currentCameraId, zoomRequiresVideo)) {
+            bindCameraUseCases(owner, view, currentLensFacing, requireVideo = zoomRequiresVideo)
+        }
+        setZoomRatio(zoom, requireVideo = zoomRequiresVideo)
+    }
+
     fun previewIsMirrored(): Boolean = currentLensFacing == CameraSelector.LENS_FACING_FRONT
 
     @SuppressLint("UnsafeOptInUsageError")
-    suspend fun configureSnapshot(enabled: Boolean, shutterSpeed: Int) = withContext(Dispatchers.Main) {
-        val rebind = snapshotEnabled != enabled
+    suspend fun configureSnapshot(enabled: Boolean, shutterSpeed: Int, burst: Boolean = false,
+                                  smart: Boolean = true) = withContext(Dispatchers.Main) {
+        val rebind = snapshotEnabled != enabled || burstResolution != burst ||
+            (!enabled && smartQuality != smart)
+        smartQuality = smart
         snapshotEnabled = enabled
+        burstResolution = burst
         snapshotShutterSpeed = SnapshotPolicy.shutterSpeed(shutterSpeed)
         exposurePriorityPausedUntil = 0L
         if (rebind && _videoRecordingState.value == VideoRecordingState.IDLE) {
-            val owner = lifecycleOwnerRef
-            val view = previewViewRef
-            if (owner != null && view != null && camera != null) {
-                val zoom = _currentZoomRatio.value
-                bindCameraUseCases(owner, view, currentLensFacing, currentCameraId, zoomRequiresVideo)
-                setZoomRatio(zoom, requireVideo = zoomRequiresVideo)
+            val generation = cameraBindingGeneration
+            if (smart && !enabled && !burst && !zoomRequiresVideo) {
+                cameraProvider?.let { vendorPhotos.prepare(context, it) }
             }
+            if (generation == cameraBindingGeneration) rebindCurrent()
         }
         applySnapshotControls(false)
     }
@@ -129,8 +152,13 @@ class CameraManager(private val context: Context) {
     @SuppressLint("UnsafeOptInUsageError")
     private fun applySnapshotControls(shortExposure: Boolean) {
         val active = camera ?: return
+        if (extensionActive) return
         val generation = ++captureControlsGeneration
         val options = CaptureRequestOptions.Builder()
+        if (oisSupported && !zoomRequiresVideo) {
+            options.setCaptureRequestOption(CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE,
+                CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE_ON)
+        }
         if (currentFlashMode.equals("OFF", ignoreCase = true)) {
             options.setCaptureRequestOption(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON)
             options.setCaptureRequestOption(CaptureRequest.FLASH_MODE, CaptureRequest.FLASH_MODE_OFF)
@@ -158,6 +186,7 @@ class CameraManager(private val context: Context) {
             if (camera === active && captureControlsGeneration == generation) {
                 exposurePriorityActive = false
                 exposurePrioritySupported = false
+                oisSupported = false
                 val fallback = CaptureRequestOptions.Builder()
                 if (currentFlashMode.equals("OFF", ignoreCase = true)) {
                     fallback.setCaptureRequestOption(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON)
@@ -168,8 +197,17 @@ class CameraManager(private val context: Context) {
         } }, ContextCompat.getMainExecutor(context))
     }
 
+    @Volatile private var lowLightOrMotion = true
+    // OEM sessions own exposure and do not provide the regular preview ISO samples.
+    fun smartQualityNeedsSmallerFrame(): Boolean = !extensionActive && lowLightOrMotion
+
     @SuppressLint("UnsafeOptInUsageError")
     private fun updateExposurePriority(result: TotalCaptureResult) {
+        val sensitivity = result.get(CaptureResult.SENSOR_SENSITIVITY)
+        val exposureTime = result.get(CaptureResult.SENSOR_EXPOSURE_TIME)
+        if (sensitivity != null && exposureTime != null) {
+            lowLightOrMotion = sensitivity >= 800 || exposureTime >= 33_000_000L
+        }
         if (!snapshotEnabled || zoomRequiresVideo || !exposurePrioritySupported || Build.VERSION.SDK_INT < 36) return
         val active = camera ?: return
         val iso = result.get(CaptureResult.SENSOR_SENSITIVITY) ?: return
@@ -239,8 +277,14 @@ class CameraManager(private val context: Context) {
             targetRotation = safeCameraTargetRotation(displayRotation)
             previewTargetRotation = previewTargetRotationForCameraStream(targetRotation)
 
+            val initialGeneration = cameraBindingGeneration
             val provider = getCameraProvider()
+            if (previewViewRef !== previewView || lifecycleOwnerRef !== lifecycleOwner ||
+                cameraBindingGeneration != initialGeneration) return@withContext
             cameraProvider = provider
+            if (smartQuality && !snapshotEnabled && !zoomRequiresVideo) vendorPhotos.prepare(context, provider)
+            if (previewViewRef !== previewView || lifecycleOwnerRef !== lifecycleOwner ||
+                cameraBindingGeneration != initialGeneration) return@withContext
 
             val requestedLens = if (hasCamera(provider, lensFacing)) {
                 lensFacing
@@ -248,7 +292,7 @@ class CameraManager(private val context: Context) {
                 val fallback = oppositeLensFacing(lensFacing)
                 if (hasCamera(provider, fallback)) fallback else lensFacing
             }
-            if (bindCameraUseCases(lifecycleOwner, previewView, requestedLens)) {
+            if (bindCameraUseCases(lifecycleOwner, previewView, requestedLens, requireVideo = zoomRequiresVideo)) {
                 // previousZoom is already expressed in the main-camera
                 // display scale.  setZoomRatio maps it to the newly bound
                 // session (including an independent tele camera's native
@@ -321,6 +365,26 @@ class CameraManager(private val context: Context) {
         }
 
         var lastBindingError: Exception? = null
+        if (!requireVideo && wantsExtension() && requestedLensFacing == CameraSelector.LENS_FACING_BACK) {
+            // Only try the preferred group. Never silently switch lenses for an effect.
+            val (id, selector) = availableCandidates.first()
+            try {
+                if (bindUseCases(provider, lifecycleOwner, previewView, selector,
+                        includeVideo = false, extension = true)) {
+                    currentLensFacing = requestedLensFacing
+                    currentCameraId = CameraCapabilityInspector.cameraIdOf(camera?.cameraInfo) ?: id
+                    _isCameraReady.value = true
+                    _cameraError.value = null
+                    watchPhysicalBinding(lifecycleOwner, previewView, previousCameraId, previousLensFacing,
+                        previousZoom, false, previousCameraInfo, previousCameraState)
+                    return true
+                }
+            } catch (e: Exception) {
+                vendorPhotos.disable(e)
+            } catch (e: LinkageError) {
+                vendorPhotos.disable(e)
+            }
+        }
         // Try every public candidate with the complete capture combination
         // before accepting a still-photo-only fallback.  A preferred logical
         // group must not hide a later public group that can record video.
@@ -420,14 +484,14 @@ class CameraManager(private val context: Context) {
         previewView: PreviewView,
         cameraSelector: CameraSelector,
         includeVideo: Boolean,
-        videoBindingAttempted: Boolean = includeVideo
-    ) {
+        videoBindingAttempted: Boolean = includeVideo,
+        extension: Boolean = false
+    ): Boolean {
         val previewBuilder = Preview.Builder()
             .setTargetAspectRatio(AspectRatio.RATIO_4_3)
             .setTargetRotation(previewTargetRotation)
-        CameraDiagnostics.clearSession()
         val diagnosticGeneration = cameraBindingGeneration + 1L
-        Camera2Interop.Extender(previewBuilder).setSessionCaptureCallback(object : CameraCaptureSession.CaptureCallback() {
+        if (!extension) Camera2Interop.Extender(previewBuilder).setSessionCaptureCallback(object : CameraCaptureSession.CaptureCallback() {
             override fun onCaptureCompleted(session: CameraCaptureSession, request: CaptureRequest, result: TotalCaptureResult) {
                 if (cameraBindingGeneration != diagnosticGeneration) return
                 updateExposurePriority(result)
@@ -445,7 +509,7 @@ class CameraManager(private val context: Context) {
             .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
             .setFlashMode(mapImageCaptureFlashMode(currentFlashMode))
             .setTargetRotation(targetRotation)
-        if (snapshotEnabled) imageBuilder.setResolutionSelector(ResolutionSelector.Builder()
+        if (snapshotEnabled && burstResolution) imageBuilder.setResolutionSelector(ResolutionSelector.Builder()
             .setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY)
             .setResolutionStrategy(ResolutionStrategy(Size(2560, 1920), ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER)).build())
         else imageBuilder.setTargetAspectRatio(AspectRatio.RATIO_4_3)
@@ -460,25 +524,6 @@ class CameraManager(private val context: Context) {
         } else {
             null
         }
-
-        activeZoomObserver?.let { observer -> activeZoomInfo?.zoomState?.removeObserver(observer) }
-        activeZoomObserver = null
-        activeZoomInfo = null
-        physicalStateObserver?.let { physicalStateInfo?.cameraState?.removeObserver(it) }
-        physicalStateObserver = null
-        physicalStateInfo = null
-        cameraBindingGeneration += 1L
-        camera?.cameraInfo?.exposureState?.let { exposure ->
-            exposureCompensationEv = exposure.exposureCompensationIndex * exposure.exposureCompensationStep.toDouble()
-        }
-        provider.unbindAll()
-        // Do not leave references to use cases that were just unbound. A
-        // failed vendor bind must never make a later start attempt write to a
-        // stale VideoCapture instance.
-        camera = null
-        preview = null
-        imageCapture = null
-        videoCapture = null
 
         val useCaseGroupBuilder = UseCaseGroup.Builder()
             .addUseCase(newPreview)
@@ -501,12 +546,42 @@ class CameraManager(private val context: Context) {
                     .build()
             )
         }
-        val boundCamera = provider.bindToLifecycle(
-            lifecycleOwner,
-            cameraSelector,
-            useCaseGroupBuilder.build()
-        )
+        val group = useCaseGroupBuilder.build()
+        val config = if (extension) {
+            vendorPhotos.config(provider, cameraSelector, group, currentFlashMode) ?: return false
+        } else null
+        CameraDiagnostics.clearSession()
+        activeZoomObserver?.let { observer -> activeZoomInfo?.zoomState?.removeObserver(observer) }
+        activeZoomObserver = null
+        activeZoomInfo = null
+        physicalStateObserver?.let { physicalStateInfo?.cameraState?.removeObserver(it) }
+        physicalStateObserver = null
+        physicalStateInfo = null
+        cameraBindingGeneration += 1L
+        camera?.cameraInfo?.exposureState?.let { exposure ->
+            exposureCompensationEv = exposure.exposureCompensationIndex * exposure.exposureCompensationStep.toDouble()
+        }
+        provider.unbindAll()
+        // Do not leave references to use cases that were just unbound. A
+        // failed vendor bind must never make a later start attempt write to a
+        // stale VideoCapture instance.
+        camera = null
+        preview = null
+        imageCapture = null
+        videoCapture = null
 
+        extensionActive = false
+        val boundCamera = if (config != null) {
+            provider.bindToLifecycle(lifecycleOwner, cameraSelector, config)
+        } else {
+            provider.bindToLifecycle(lifecycleOwner, cameraSelector, group)
+        }
+        extensionActive = config != null
+        oisSupported = !extensionActive && runCatching {
+            Camera2CameraInfo.from(boundCamera.cameraInfo)
+                .getCameraCharacteristic(CameraCharacteristics.LENS_INFO_AVAILABLE_OPTICAL_STABILIZATION)
+                ?.contains(CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE_ON) == true
+        }.getOrDefault(false)
         preview = newPreview
         imageCapture = newImageCapture
         videoCapture = newVideoCapture
@@ -560,6 +635,7 @@ class CameraManager(private val context: Context) {
         activeZoomObserver = zoomObserver
         activeZoomInfo = cameraInfo
         cameraInfo.zoomState.observe(lifecycleOwner, zoomObserver)
+        return true
     }
 
     private fun hasCamera(provider: ProcessCameraProvider, lensFacing: Int): Boolean =
@@ -597,6 +673,14 @@ class CameraManager(private val context: Context) {
             // of letting two failing sessions swap forever.
             val canRecover = fallbackId != null && fallbackId != selected.cameraId &&
                 fallbackId !in unavailableZoomLenses && fallbackId !in unavailableVideoZoomLenses
+            if (!staleReplay && extensionActive && state.error != null &&
+                generation == cameraBindingGeneration && camera === bound) {
+                vendorPhotos.disable(IllegalStateException("Extension session error ${state.error?.code}"))
+                ContextCompat.getMainExecutor(context).execute {
+                    if (generation == cameraBindingGeneration && camera === bound) rebindCurrent()
+                }
+                return@Observer
+            }
             if (!staleReplay && canRecover && state.error != null &&
                 generation == cameraBindingGeneration &&
                 camera === bound && _videoRecordingState.value == VideoRecordingState.IDLE) {
@@ -646,7 +730,13 @@ class CameraManager(private val context: Context) {
             zoomLensCandidates(zoomRequiresVideo), active)
         val available = if (_videoRecordingState.value != VideoRecordingState.IDLE) listOfNotNull(active) else lenses
         val ranges = available.map(NativeZoomPolicy::displayRange)
-        val presets = NativeZoomPolicy.presets(available)
+        val logicalMetadata = if (active != null && zoomState != null) NativeZoomPolicy.logicalOpticalShortcuts(
+            active, lensInspection.publicLenses + lensInspection.hardwareOnlyLenses,
+            base.minZoomRatio, base.maxZoomRatio
+        ) else emptyList()
+        val nativePresets = NativeZoomPolicy.distinctPresets(NativeZoomPolicy.presets(available) + logicalMetadata)
+        val presets = if (zoomState == null) nativePresets else
+            NativeZoomPolicy.sessionShortcuts(nativePresets, base.minZoomRatio, base.maxZoomRatio)
         // The display range must stay a valid interval: device metadata can put
         // the floor above the capped ceiling, and Float.coerceIn(min, max)
         // throws when min > max.
@@ -684,7 +774,9 @@ class CameraManager(private val context: Context) {
     }
 
     fun setZoomCaptureMode(video: Boolean) {
+        val changed = zoomRequiresVideo != video
         zoomRequiresVideo = video
+        if (changed && (extensionActive || wantsExtension())) rebindCurrent()
         applySnapshotControls(false)
         refreshZoomCapability()
     }
@@ -816,7 +908,9 @@ class CameraManager(private val context: Context) {
         safeCameraTargetRotation(displayRotation)
 
     fun setFlashMode(flashMode: String) {
+        val previous = currentFlashMode
         currentFlashMode = flashMode.uppercase()
+        if (previous != currentFlashMode && (extensionActive || wantsExtension())) rebindCurrent()
         val isTorch = currentFlashMode == "TORCH"
         camera?.cameraControl?.enableTorch(isTorch)
         // TORCH must also clear the still-capture flash mode: a continuous
@@ -827,14 +921,8 @@ class CameraManager(private val context: Context) {
     }
 
     fun setTorchEnabled(enabled: Boolean) {
-        if (enabled) {
-            currentFlashMode = "TORCH"
-        } else if (currentFlashMode == "TORCH") {
-            currentFlashMode = "OFF"
-        }
-        camera?.cameraControl?.enableTorch(enabled)
-        imageCapture?.flashMode = mapImageCaptureFlashMode(currentFlashMode)
-        applySnapshotControls(exposurePriorityActive)
+        if (enabled) setFlashMode("TORCH")
+        else if (currentFlashMode == "TORCH") setFlashMode("OFF")
     }
 
     /** CameraX may clear hardware torch state while its lifecycle is stopped. */
@@ -951,6 +1039,22 @@ class CameraManager(private val context: Context) {
     data class CapturedPhoto(val bitmap: Bitmap, val rotation: Int)
 
     suspend fun capturePhoto(targetRotation: Int): CapturedPhoto = withContext(Dispatchers.Main) {
+        val generation = cameraBindingGeneration
+        try {
+            captureFrame(targetRotation)
+        } catch (error: ImageCaptureException) {
+            if (!extensionActive || generation != cameraBindingGeneration ||
+                error.imageCaptureError != ImageCapture.ERROR_CAPTURE_FAILED) throw error
+            // No frame was returned. Retry once on the same lens, never after leaving the camera.
+            val lens = currentCameraId
+            vendorPhotos.disable(error)
+            rebindCurrent()
+            if (lens == null || currentCameraId != lens || extensionActive || !_isCameraReady.value) throw error
+            captureFrame(targetRotation)
+        }
+    }
+
+    private suspend fun captureFrame(targetRotation: Int): CapturedPhoto =
         suspendCancellableCoroutine { continuation ->
             // Take the use case, set its rotation and start the capture on the
             // main thread — the same thread that binds and unbinds use cases —
@@ -990,7 +1094,6 @@ class CameraManager(private val context: Context) {
                 }
             )
         }
-    }
 
     @SuppressLint("MissingPermission")
     fun startVideoRecording(
@@ -1134,6 +1237,8 @@ class CameraManager(private val context: Context) {
         imageCapture = null
         videoCapture = null
         currentCameraId = null
+        extensionActive = false
+        vendorPhotos.resetSession()
         CameraDiagnostics.clearSession()
         lensInspection = CameraCapabilityInspection()
         unavailableZoomLenses.clear()

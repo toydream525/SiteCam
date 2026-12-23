@@ -338,7 +338,7 @@ private fun ToolIcon(
         modifier = Modifier
             .size(boxSize)
             .clip(CircleShape)
-            .background(if (darkBackground) DarkCard.copy(alpha = backgroundAlpha) else Color.Transparent)
+            .background(if (darkBackground) (if (backgroundAlpha < .5f) DarkCard else Letterbox).copy(alpha = backgroundAlpha) else Color.Transparent)
             .semantics { contentDescription = description }
             .then(
                 if (onLongClick != null) {

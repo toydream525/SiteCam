@@ -9,6 +9,32 @@ class NativeZoomPolicyTest {
         cameraId = id, lensFacing = CameraSelector.LENS_FACING_BACK,
         equivalentZoomRatio = ratio, photoBindable = true, maxSessionZoomRatio = max)
 
+    @Test fun sessionShortcutsStayRestrainedToRealLensesAndUltraWideFloor() {
+        assertEquals(listOf(1f), NativeZoomPolicy.sessionShortcuts(listOf(1f), 1f, 1f))
+        assertEquals(listOf(.6f, 1f), NativeZoomPolicy.sessionShortcuts(listOf(1f), .6f, 8f))
+        assertEquals(listOf(1f), NativeZoomPolicy.sessionShortcuts(listOf(1f), 1f, 10f))
+        assertEquals(listOf(1f, 2.02f), NativeZoomPolicy.sessionShortcuts(listOf(1f, 2.02f), 1f, 5f))
+        assertEquals(listOf(.54f, 1f, 5f), NativeZoomPolicy.sessionShortcuts(listOf(.54f, 1f, 5f), .54f, 10f))
+    }
+
+    @Test fun logicalOpticalShortcutsUseRealMemberFovWithoutModelHardcoding() {
+        val logical = lens("0", 1f, 10f).copy(
+            isLogicalCamera = true,
+            minSessionZoomRatio = .7f,
+            horizontalFovDegrees = 73.05f,
+            physicalMemberIds = setOf("2", "3", "4")
+        )
+        val main = lens("2", 1f).copy(horizontalFovDegrees = 73.05f, appAccessible = false, photoBindable = false)
+        val ultraWide = lens("3", .77f).copy(horizontalFovDegrees = 87.69f, appAccessible = false, photoBindable = false)
+        val tele5x = lens("4", 4.88f).copy(horizontalFovDegrees = 17.26f, appAccessible = false, photoBindable = false)
+        val stops = NativeZoomPolicy.logicalOpticalShortcuts(logical, listOf(main, ultraWide, tele5x), .7f, 10f)
+        assertEquals(listOf(.7f, 1f, 5f), stops)
+        // High digital zoom range alone must never invent a 5x stop.
+        val noTele = NativeZoomPolicy.logicalOpticalShortcuts(logical.copy(physicalMemberIds = setOf("2", "3")),
+            listOf(main, ultraWide), .7f, 10f)
+        assertEquals(listOf(.7f, 1f), noTele)
+    }
+
     @Test fun onlyMeasuredPublicNativeStopsBecomePresets() {
         val main = lens("main", 1f)
         val tele = lens("tele", 3.2f)

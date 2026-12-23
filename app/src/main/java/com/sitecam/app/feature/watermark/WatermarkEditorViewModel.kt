@@ -25,7 +25,8 @@ import kotlinx.coroutines.launch
 data class WatermarkEditorUiState(
     val template: WatermarkTemplateEntity? = null,
     val fields: List<WatermarkFieldEntity> = emptyList(),
-    val previewData: WatermarkData = WatermarkData()
+    val previewData: WatermarkData = WatermarkData(),
+    val addressParts: Int = 15
 )
 
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
@@ -54,14 +55,15 @@ class WatermarkEditorViewModel(
         _template.flatMapLatest { template ->
             template?.let { appContainer.database.watermarkDao().getFieldsForTemplate(it.id) }
                 ?: flowOf(emptyList())
-        }
-    ) { template, fields ->
+        },
+        _template.flatMapLatest { appContainer.settingsDataStore.addressParts(it?.id ?: templateId) }
+    ) { template, fields, addressParts ->
         val resolvedFields = resolveWatermarkFields(fields)
 
         val previewData = WatermarkData(
             projectName = "长春配电改造工程",
             categoryName = "电力工程",
-            addressText = "吉林省长春市朝阳区施工现场",
+            addressText = com.sitecam.app.core.location.AddressParts("吉林省", "长春市", "朝阳区", "施工现场").select(addressParts),
             latitude = 43.886842,
             longitude = 125.324501,
             userName = resolvedFields.userName,
@@ -83,7 +85,8 @@ class WatermarkEditorViewModel(
         WatermarkEditorUiState(
             template = template,
             fields = fields,
-            previewData = previewData
+            previewData = previewData,
+            addressParts = addressParts
         )
     }.stateIn(
         scope = viewModelScope,
@@ -93,6 +96,11 @@ class WatermarkEditorViewModel(
 
     init {
         loadTemplate()
+    }
+
+    fun toggleAddressPart(index: Int) {
+        val id = uiState.value.template?.id ?: return
+        viewModelScope.launch { appContainer.settingsDataStore.toggleAddressPart(id, index) }
     }
 
     private fun loadTemplate() {

@@ -1,5 +1,7 @@
 package com.sitecam.app.core.media
 
+import com.sitecam.app.core.camera.completeRecording
+
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -62,8 +64,8 @@ class VideoWatermarkTranscoder(private val context: Context) {
         // fixed bitmap here can otherwise be cropped or rotated out.
         val overlay = WatermarkBitmapOverlay(metadata, watermarkData)
 
-        return withContext(Dispatchers.Main.immediate) {
-            suspendCancellableCoroutine { continuation ->
+        val result = withContext(Dispatchers.Main.immediate) {
+            suspendCancellableCoroutine<VideoTranscodeResult> { continuation ->
                 lateinit var transformer: Transformer
                 var completed = false
 
@@ -113,6 +115,13 @@ class VideoWatermarkTranscoder(private val context: Context) {
                 }
             }
         }
+        // Check both first-time exports and retries before replacing a playable original.
+        withContext(Dispatchers.IO) {
+            val output = readMetadata(outputFile)
+            require(output.width > 0 && output.height > 0 && output.hasAudio == metadata.hasAudio &&
+                completeRecording(metadata.durationMs, output.durationMs)) { "视频成品不完整" }
+        }
+        return result
     }
 
     private class WatermarkBitmapOverlay(
@@ -233,6 +242,7 @@ class VideoWatermarkTranscoder(private val context: Context) {
             VideoMetadata(
                 width = retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 0,
                 height = retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0,
+                hasAudio = retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO) == "yes",
                 durationMs = retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L,
                 rotation = retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)
                     ?.toIntOrNull()?.let(::normalizedVideoRotation) ?: 0
@@ -242,5 +252,5 @@ class VideoWatermarkTranscoder(private val context: Context) {
         }
     }
 
-    private data class VideoMetadata(val width: Int, val height: Int, val durationMs: Long, val rotation: Int)
+    private data class VideoMetadata(val width: Int, val height: Int, val durationMs: Long, val rotation: Int, val hasAudio: Boolean)
 }

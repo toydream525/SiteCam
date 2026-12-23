@@ -1,6 +1,6 @@
 import { geoLocationManager } from '@kit.LocationKit';
 import { abilityAccessCtrl, bundleManager } from '@kit.AbilityKit';
-import { Fix, isCaptureFreshFix } from './Models';
+import { AddressParts, Fix, isCaptureFreshFix } from './Models';
 
 export type LocationRefreshState = 'idle' | 'refreshing' | 'success' | 'failed';
 export type LocationFailureReason = '' | 'permission-denied' | 'location-disabled' | 'location-timeout' | 'address-unavailable';
@@ -41,6 +41,7 @@ interface AddressAnchor {
   timestamp: number;
   address: string;
   resolvedAt: number;
+  parts: AddressParts | null;
 }
 
 interface ContinuousGeocode {
@@ -343,6 +344,7 @@ export class LocationService {
       });
       this.verifyLocationAccess();
       const address = addressFromGeoAddresses(rows);
+      if(rows.length){const row=rows[0],parts=new AddressParts();parts.province=(row.administrativeArea||'').trim();parts.city=(row.locality||row.subAdministrativeArea||'').trim();parts.district=(row.subLocality||'').trim();parts.detail=[row.roadName||'',row.subRoadName||'',row.premises||'',row.placeName||''].map((v:string)=>v.trim()).filter((v:string)=>!!v&&![parts.province,parts.city,parts.district].some((admin:string)=>!!admin&&v.includes(admin))).filter((v:string,i:number,a:string[])=>a.indexOf(v)===i).join('');if(parts.province||parts.city||parts.district||parts.detail)fix.addressParts=parts;}
       if (!address) throw new RefreshFailure('address-unavailable');
       return address;
     } catch (e) {
@@ -416,7 +418,7 @@ export class LocationService {
       if (!this.fix || candidate.timestamp > this.fix.timestamp) {
         const anchor = this.addressAnchor;
         if (anchor && this.retainedFix(this.fixFromAnchor(anchor)) && movedMeters(this.fixFromAnchor(anchor), candidate) < GEOCODE_MIN_MOVE_M) {
-          candidate.address = anchor.address;
+          candidate.address = anchor.address; candidate.addressParts = anchor.parts;
         }
         this.fix = candidate;
       } else {
@@ -448,8 +450,8 @@ export class LocationService {
       }
       if (this.fix && this.fix !== activeCandidate && movedMeters(activeCandidate, this.fix) < GEOCODE_MIN_MOVE_M) activeCandidate = this.fix;
       if (!this.captureFreshFix(activeCandidate)) return this.finishFailure(token, 'location-timeout');
-      activeCandidate.address = address;
-      this.addressAnchor = { latitude: addressOrigin.latitude, longitude: addressOrigin.longitude, timestamp: addressOrigin.timestamp, address, resolvedAt: this.now() };
+      activeCandidate.address = address; activeCandidate.addressParts = addressOrigin.addressParts;
+      this.addressAnchor = { latitude: addressOrigin.latitude, longitude: addressOrigin.longitude, timestamp: addressOrigin.timestamp, address, resolvedAt: this.now(), parts: addressOrigin.addressParts };
       if (!this.hasUsableAddress()) return this.finishFailure(token, 'location-timeout');
       return this.finishSuccess(token);
     }
@@ -521,7 +523,7 @@ export class LocationService {
     if (this.fix && fix.timestamp <= this.fix.timestamp) return;
     const anchor = this.addressAnchor;
     if (anchor && this.retainedFix(this.fixFromAnchor(anchor)) && movedMeters(this.fixFromAnchor(anchor), fix) < GEOCODE_MIN_MOVE_M) {
-      fix.address = anchor.address;
+      fix.address = anchor.address; fix.addressParts = anchor.parts;
       this.fix = fix;
       this.notifyLocationChange();
       if (this.now() - anchor.resolvedAt <= GEOCODE_MIN_INTERVAL_MS) return;
@@ -580,8 +582,8 @@ export class LocationService {
   }
 
   private commitContinuousAddress(current: Fix, origin: Fix, address: string): void {
-    current.address = address;
-    this.addressAnchor = { latitude: origin.latitude, longitude: origin.longitude, timestamp: origin.timestamp, address, resolvedAt: this.now() };
+    current.address = address; current.addressParts = origin.addressParts;
+    this.addressAnchor = { latitude: origin.latitude, longitude: origin.longitude, timestamp: origin.timestamp, address, resolvedAt: this.now(), parts: origin.addressParts };
     if (this.hasUsableAddress()) {
       this.refreshState = 'success';
       this.failureReason = '';
@@ -609,7 +611,7 @@ export class LocationService {
   snapshotFixForWatermark(): Fix | null {
     if (!this.fix) return null;
     const safe = JSON.parse(JSON.stringify(this.fix)) as Fix;
-    if (!this.hasUsableAddress()) safe.address = '';
+    if (!this.hasUsableAddress()) { safe.address = ''; safe.addressParts = null; }
     return safe;
   }
 

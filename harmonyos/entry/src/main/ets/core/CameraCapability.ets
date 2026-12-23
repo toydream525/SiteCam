@@ -128,12 +128,51 @@ export function buildReferenceZoomPresets(minimum: number, maximum: number, fact
   return buildZoomPresets(minimum,maximum,native).map((point:number)=>cleanZoom(point*safeFactor));
 }
 
-/** Reachable session shortcuts; these ratios do not claim a physical lens identity. */
-export function buildSessionZoomPresets(minimum:number,maximum:number,factor:number=1,points:number[]=[]):number[] {
-  const values=points.slice();
-  values.push(minimum,1);
+/** Restrained session fallback: only ultra-wide floor (< 1x) and 1x baseline within the active range. */
+export function buildSessionZoomPresets(minimum:number,maximum:number,factor:number=1):number[] {
+  const values:number[]=[];
+  if(minimum<1)values.push(minimum);
+  values.push(1);
   const safeFactor=Number.isFinite(factor)&&factor>0?factor:1;
   return buildZoomPresets(minimum,maximum,values).map((value:number)=>cleanZoom(value*safeFactor));
+}
+
+/** A logical-camera shortcut needs both a real constituent and a reachable system zoom point. */
+export function matchedLogicalLensZoomPresets(lens:CameraLensCapability,minimum:number,maximum:number,factor:number,points:number[],pointFocals:number[]):number[] {
+  if(!lens.logical)return [];
+  const candidates:number[]=[];
+  for(const focal of lens.constituentEquivalentFocalLengths){
+    if(!Number.isFinite(focal)||focal<=0)continue;
+    let best=-1,distance=Number.POSITIVE_INFINITY;
+    for(let i=0;i<points.length&&i<pointFocals.length;i++){
+      const point=points[i],pointFocal=pointFocals[i];
+      if(!Number.isFinite(point)||point<minimum||point>maximum||!Number.isFinite(pointFocal)||pointFocal<=0)continue;
+      const delta=Math.abs(pointFocal-focal);
+      if(delta<=Math.max(1,focal*.03)&&delta<distance){best=i;distance=delta;}
+    }
+    if(best>=0)candidates.push(points[best]);
+  }
+  return buildReferenceZoomPresets(minimum,maximum,factor,candidates);
+}
+
+/** Combine real native lenses with restrained fallback (ultra-wide floor and 1x only; no digital stops). */
+export function zoomPresetsWithLensEvidence(sessionPresets:number[],nativePresets:number[]):number[] {
+  const values:number[]=[];
+  for(const value of nativePresets){
+    if(!Number.isFinite(value)||value<=0)continue;
+    if(!values.some((old:number)=>Math.abs(old-value)<.02))values.push(value);
+  }
+  const hasUltraWide=values.some((value:number)=>value<1);
+  for(const value of sessionPresets){
+    if(!Number.isFinite(value)||value<=0)continue;
+    if(value<1){
+      if(hasUltraWide||values.some((old:number)=>Math.abs(old-value)<.12))continue;
+      values.push(value);
+    }else if(Math.abs(value-1)<.02){
+      if(!values.some((old:number)=>Math.abs(old-value)<.02))values.push(value);
+    }
+  }
+  return values.sort((a:number,b:number)=>a-b);
 }
 
 /** Highest native ratio not above the requested field of view; no cross-facing switch. */

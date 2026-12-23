@@ -120,6 +120,18 @@ fun SettingsScreen(viewModel: SettingsViewModel, onNavigateBack: () -> Unit,
             }
             "帮助与关于" -> SettingsGroup(group) {
                 SettingsRow("使用指南", Icons.Default.MenuBook, onClick = onNavigateToHelp)
+                Row(Modifier.fillMaxWidth().clickable { open("${WEBSITE}#download") }
+                    .heightIn(min = 68.dp).padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Icon(Icons.Default.Refresh, null, Modifier.size(26.dp)
+                        .background(EngineeringYellow, androidx.compose.foundation.shape.CircleShape).padding(3.dp),
+                        tint = Color(0xFF231A00))
+                    Text("检查更新", Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+                    Text("v${BuildConfig.VERSION_NAME}", color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodyMedium)
+                    Icon(Icons.AutoMirrored.Filled.ArrowForwardIos, null, Modifier.size(18.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
                 SettingsRow("关于 SiteCam", Icons.Default.Info) { page = "关于 SiteCam" }
             }
         }
@@ -139,12 +151,12 @@ fun SettingsScreen(viewModel: SettingsViewModel, onNavigateBack: () -> Unit,
                     }
                 }
                 "照片画质" -> SettingsGroup("") {
-                    PhotoQualityProfile.entries.forEach { quality ->
-                        Row(Modifier.fillMaxWidth().clickable { viewModel.setPhotoQualityProfile(quality) }.padding(16.dp),
+                    PhotoQualityProfile.entries.sortedByDescending { it == PhotoQualityProfile.SMART }.forEach { quality ->
+                        Row(Modifier.fillMaxWidth().heightIn(min = 88.dp).clickable { viewModel.setPhotoQualityProfile(quality) }.padding(16.dp),
                             verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 Text(quality.label, fontWeight = FontWeight.Bold)
-                                Text(quality.maxLongEdge?.let { "长边 $it 像素" } ?: "保留原尺寸", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                if (quality != PhotoQualityProfile.SMART) Text(quality.maxLongEdge?.let { "长边 $it 像素" } ?: "保留原尺寸", color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             RadioButton(state.photoQualityProfile == quality, { viewModel.setPhotoQualityProfile(quality) })
                         }

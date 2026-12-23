@@ -34,7 +34,7 @@ class AppSettingsDataStore(
         val LOCKED_ORIENTATION = intPreferencesKey("locked_orientation")
         val ACTIVE_TEMPLATE_ID = longPreferencesKey("active_template_id")
         val NAMING_PATTERN = stringPreferencesKey("naming_pattern")
-        val PHOTO_PROFILE = stringPreferencesKey("photo_profile")
+        val PHOTO_PROFILE = stringPreferencesKey("photo_profile_v050")
         val SAVE_TO_GALLERY = booleanPreferencesKey("save_to_gallery")
         val SAVE_ORIGINAL_TO_GALLERY = booleanPreferencesKey("save_original_to_gallery")
         val CAPTURE_ORIENTATION = stringPreferencesKey("capture_orientation")
@@ -46,6 +46,12 @@ class AppSettingsDataStore(
         val CAMERA_CONTROL_STYLE = stringPreferencesKey("camera_control_style")
         val SNAPSHOT_ENABLED = booleanPreferencesKey("snapshot_enabled")
         val SNAPSHOT_SHUTTER_SPEED = intPreferencesKey("snapshot_shutter_speed")
+    }
+
+    fun addressParts(templateId: Long) = store.data.map { it[intPreferencesKey("watermark_address_parts_$templateId")] ?: 15 }
+    suspend fun toggleAddressPart(templateId: Long, index: Int) {
+        val key = intPreferencesKey("watermark_address_parts_$templateId")
+        store.edit { it[key] = (it[key] ?: 15) xor (1 shl index) }
     }
 
     val projectSelectionCleared = store.data.map { it[PROJECT_SELECTION_CLEARED] ?: false }
@@ -76,7 +82,7 @@ class AppSettingsDataStore(
 
     val photoQualityProfile = store.data.map {
         runCatching { com.sitecam.app.core.media.PhotoQualityProfile.valueOf(it[PHOTO_PROFILE].orEmpty()) }
-            .getOrDefault(com.sitecam.app.core.media.PhotoQualityProfile.STANDARD)
+            .getOrDefault(com.sitecam.app.core.media.PhotoQualityProfile.SMART)
     }
     val saveToSystemGallery = store.data.map { it[SAVE_TO_GALLERY] ?: false }
     val saveOriginalToSystemGallery = store.data.map { it[SAVE_ORIGINAL_TO_GALLERY] ?: false }

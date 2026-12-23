@@ -24,7 +24,7 @@ data class SettingsUiState(
     val templates: List<WatermarkTemplateEntity> = emptyList(),
     val activeTemplateId: Long = 1L,
     val namingPattern: String = "{project}_{date}_{time}",
-    val photoQualityProfile: com.sitecam.app.core.media.PhotoQualityProfile = com.sitecam.app.core.media.PhotoQualityProfile.STANDARD,
+    val photoQualityProfile: com.sitecam.app.core.media.PhotoQualityProfile = com.sitecam.app.core.media.PhotoQualityProfile.SMART,
     val saveToSystemGallery: Boolean = false,
     val saveOriginalToSystemGallery: Boolean = false,
     val shutterSoundEnabled: Boolean = true,

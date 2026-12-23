@@ -12,7 +12,9 @@ object SnapshotPolicy {
     fun enabled(singleShotEnabled: Boolean, burstEnabled: Boolean) = singleShotEnabled || burstEnabled
     fun exposureNanos(value: Int) = 1_000_000_000L / shutterSpeed(value)
 
-    // Four megapixels retain small lettering without decoding a 50MP frame.
-    fun profile(quick: Boolean, selected: PhotoQualityProfile) =
-        if (quick) PhotoQualityProfile.CLEAR else selected
+    fun profile(burst: Boolean, selected: PhotoQualityProfile, lowLightOrMotion: Boolean) =
+        if (burst) PhotoQualityProfile.CLEAR
+        else if (selected == PhotoQualityProfile.SMART) {
+            if (lowLightOrMotion) PhotoQualityProfile.CLEAR else PhotoQualityProfile.ORIGINAL
+        } else selected
 }

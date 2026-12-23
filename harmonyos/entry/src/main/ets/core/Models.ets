@@ -84,6 +84,7 @@ export class Watermark {
   marginDp: number = 16;
   position: string = 'BOTTOM_LEFT';
   user: string = '';
+  addressProvince: boolean = true; addressCity: boolean = true; addressDistrict: boolean = true; addressDetail: boolean = true;
   fields: Field[] = defaultWatermarkFields();
 }
 export class WatermarkTemplate {
@@ -115,16 +116,17 @@ export class Settings {
   currentProject: number = 0;
   snapshotEnabled: boolean = true;
   snapshotShutterSpeed: number = 250;
-  photoQuality: number = 1;
-  editQuality: number = 1;
+  qualityVersion: number = 1;
+  photoQuality: number = 4;
+  editQuality: number = 2;
   orientation: string = 'AUTO';
   albumCopy: boolean = false;
   albumOriginal: boolean = false;
+  guideVersion: number = 1;
   guideDone: boolean = false;
   permissionHandled: boolean = false;
   systemPermissionsRequested: boolean = false;
   watermark: Watermark = new Watermark();
-  // Android v0.2.8's single capture/edit quality is photoQuality. Keep editQuality for old UI/data.
   namingPattern: string = '{project}_{date}_{time}';
   flashMode: string = 'AUTO';
   /** Play a short shutter sound when the camera accepts a photo request. */
@@ -141,6 +143,20 @@ export class Settings {
   /** Offline-variant-only gate for displaying manually entered project addresses. */
   offlineAddressVisible: boolean = false;
 }
+// Upgrade only the capture preset and the feature tour, independently of permissions.
+export function restoreCapturePreferences(settings: Settings, old: Partial<Settings>): void {
+  const selected = old.photoQuality;
+  if (old.qualityVersion === settings.qualityVersion && selected !== undefined &&
+    Number.isInteger(selected) && selected >= 0 && selected <= 4) {
+    settings.photoQuality = selected;
+  }
+  settings.editQuality = settings.photoQuality === 4 ? 2 : settings.photoQuality;
+  if (old.guideVersion === settings.guideVersion && old.guideDone !== undefined) {
+    settings.guideDone = old.guideDone;
+  }
+}
+
+export class AddressParts { province: string=''; city: string=''; district: string=''; detail: string=''; }
 export class Fix {
   latitude: number = 0;
   longitude: number = 0;
@@ -148,6 +164,7 @@ export class Fix {
   accuracy: number = 0;
   timestamp: number = 0;
   address: string = '';
+  addressParts: AddressParts | null = null;
   /** HarmonyOS LocationSourceType value; -1 means the source was not reported. */
   sourceType: number = -1;
 }
@@ -167,6 +184,7 @@ export class Snapshot {
   category: string = '';
   address: string = '';
   locationStatus: string = 'UNAVAILABLE';
+  addressIsAutomatic: boolean = false;
   fix: Fix | null = null;
   watermark: Watermark = new Watermark();
   projectId: number = 0;
@@ -248,6 +266,7 @@ export function captureSnapshot(p: Project, settings: Settings, fix: Fix|null): 
   }else{
     if(fix&&!usable){s.fix=JSON.parse(JSON.stringify(fix)) as Fix;s.locationStatus='STALE';}
     s.address=p.address || (captureFresh ? (fix?.address || '定位不可用') : '定位不可用');
+    s.addressIsAutomatic=!p.address&&captureFresh&&!!fix?.addressParts;
   }
   return s;
 }

@@ -83,7 +83,7 @@ fun PhotoImportScreen(controller: PhotoImportController, state: PhotoImportState
                         Slider(state.data.widthRatio ?: .6f, { value -> controller.update { it.copy(widthRatio = (value * 20).roundToInt() / 20f) } }, valueRange = 0.3f..0.9f, steps = 11, enabled = !state.saving)
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Text("30%", color = Color.White); Text("90%", color = Color.White) }
                         Text("不透明度", color = Color.White)
-                        Slider(state.data.opacity, { value -> controller.update { it.copy(opacity = value) } }, valueRange = .2f..1f, enabled = !state.saving)
+                        Slider(state.data.opacity, { value -> controller.update { it.copy(opacity = value) } }, valueRange = 0f..1f, enabled = !state.saving)
                         FlowRow { listOf("TOP_LEFT" to "左上", "TOP_RIGHT" to "右上", "BOTTOM_LEFT" to "左下", "BOTTOM_RIGHT" to "右下").forEach { (position, title) ->
                             FilterChip(state.data.position == position, { controller.update { it.copy(position = position) } }, label = { Text(title) }, enabled = !state.saving, modifier = Modifier.padding(end = 6.dp))
                         } }

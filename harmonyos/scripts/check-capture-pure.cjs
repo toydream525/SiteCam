@@ -7,7 +7,7 @@ const vm = require('node:vm');
 const ts = require(process.env.TYPESCRIPT_PATH || '/Applications/DevEco-Studio.app/Contents/tools/hvigor/hvigor/node_modules/typescript/lib/typescript.js');
 const root = path.resolve(__dirname, '../entry/src/main/ets/core');
 const cache = new Map();
-const allowed = new Set(['Models', 'BuildVariant', 'WatermarkRenderer', 'CameraLayout', 'WindowGeometry', 'DeviceLayoutProfile', 'ImageProcessor']);
+const allowed = new Set(['Models', 'BuildVariant', 'WatermarkRenderer', 'CameraLayout', 'WindowGeometry', 'DeviceLayoutProfile', 'ImageProcessor', 'CameraCapability']);
 function load(name) {
   if (cache.has(name)) return cache.get(name).exports;
   const module = { exports: {} }; cache.set(name, module);
@@ -24,8 +24,42 @@ function load(name) {
   vm.runInNewContext('(function(require,module,exports){' + compiled.outputText + '\n})', {}, { filename: file })(req, module, module.exports);
   return module.exports;
 }
+const {enableOpticalStabilization} = load('CameraEnhancement');
+let applied = 0;
+const enable = () => { applied++; };
+const unavailable = () => { throw new Error('unavailable'); };
+assert.equal(enableOpticalStabilization(23, () => true, enable), false);
+assert.equal(enableOpticalStabilization(24, () => false, enable), false);
+assert.equal(enableOpticalStabilization(24, unavailable, enable), false);
+assert.equal(enableOpticalStabilization(24, () => true, unavailable), false);
+assert.equal(applied, 0);
+assert.equal(enableOpticalStabilization(24, () => true, enable), true);
+assert.equal(applied, 1);
+const camCap = load('CameraCapability');
+assert.equal(camCap.buildSessionZoomPresets(1, 10, 1).join(','), '1');
+assert.equal(camCap.buildSessionZoomPresets(0.6, 10, 1).join(','), '0.6,1');
+assert.equal(camCap.zoomPresetsWithLensEvidence([0.6, 1, 2, 3, 5, 10], [1, 5]).join(','), '0.6,1,5');
+assert.equal(camCap.zoomPresetsWithLensEvidence([0.6, 1, 2, 3], [0.54, 1]).join(','), '0.54,1');
+const logicalLens = new camCap.CameraLensCapability();
+logicalLens.logical = true;
+logicalLens.constituentEquivalentFocalLengths = [13, 24, 120];
+assert.equal(camCap.matchedLogicalLensZoomPresets(logicalLens, 0.54, 10, 1, [0.54, 1, 2, 3, 5, 10], [13, 24, 48, 72, 120, 240]).join(','), '0.54,1,5');
 const models = load('Models');
 const settings = new models.Settings();
+assert.equal(settings.photoQuality, 4);
+for (const photoQuality of [0, 1, 2, 3]) {
+  const upgraded = new models.Settings();
+  models.restoreCapturePreferences(upgraded, {photoQuality, guideDone: true});
+  assert.equal(upgraded.photoQuality, 4);
+  assert.equal(upgraded.guideDone, false);
+  upgraded.photoQuality = photoQuality;
+  upgraded.guideDone = true;
+  const reopened = new models.Settings();
+  models.restoreCapturePreferences(reopened, JSON.parse(JSON.stringify(upgraded)));
+  assert.equal(reopened.photoQuality, photoQuality);
+  assert.equal(reopened.editQuality, photoQuality);
+  assert.equal(reopened.guideDone, true);
+}
 assert.equal(settings.snapshotEnabled, true);
 assert.equal(settings.snapshotShutterSpeed, 250);
 assert.equal(settings.albumOriginal, false);

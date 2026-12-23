@@ -3,12 +3,18 @@ import { MediaService } from '../../../main/ets/core/MediaService';
 import { watermarkPixelMap } from '../../../main/ets/core/WatermarkRenderer';
 import { common } from '@kit.AbilityKit';
 import { LengthMetricsUnit } from '@kit.ArkUI';
-import { Field, Fix, Snapshot, STYLES, Watermark, WatermarkTemplate, WatermarkField, migrateWatermarkFields, resetWatermarkFields } from '../../../main/ets/core/Models';
+import { AddressParts, Field, Fix, Snapshot, STYLES, Watermark, WatermarkTemplate, WatermarkField, migrateWatermarkFields, resetWatermarkFields } from '../../../main/ets/core/Models';
 import { resolveFields, layoutWatermark } from '../../../main/ets/core/WatermarkRenderer';
 import { Store } from '../../../main/ets/core/Store';
 function check(ok:boolean,message:string):void {if(!ok)throw new Error(message);}
 export class WatermarkUpgradeChecks {
   static async presentation(context:common.UIAbilityContext):Promise<void> {
+    const addressSnapshot=new Snapshot();addressSnapshot.address='吉林省长春市朝阳区施工现场';addressSnapshot.addressIsAutomatic=true;
+    const addressFix=new Fix(),addressParts=new AddressParts();addressParts.province='吉林省';addressParts.city='长春市';addressParts.district='朝阳区';addressParts.detail='施工现场';addressFix.addressParts=addressParts;addressSnapshot.fix=addressFix;
+    const expected=['吉林省','长春市','朝阳区','施工现场'];
+    for(let i=0;i<4;i++){addressSnapshot.watermark.addressProvince=i===0;addressSnapshot.watermark.addressCity=i===1;addressSnapshot.watermark.addressDistrict=i===2;addressSnapshot.watermark.addressDetail=i===3;check(resolveFields(addressSnapshot).find((v:Field)=>v.key==='address')?.value===expected[i],'地址分量单选错误');}
+    addressParts.province='北京市';addressParts.city='北京市';addressSnapshot.watermark.addressProvince=true;addressSnapshot.watermark.addressCity=true;addressSnapshot.watermark.addressDistrict=false;addressSnapshot.watermark.addressDetail=false;check(resolveFields(addressSnapshot).find((v:Field)=>v.key==='address')?.value==='北京市','地址分量重复');
+    addressSnapshot.addressIsAutomatic=false;addressSnapshot.address='手写完整地址';check(resolveFields(addressSnapshot).find((v:Field)=>v.key==='address')?.value==='手写完整地址','手写地址被拆分');
     const s=new Snapshot();s.project='工程';s.address='地址';
     const f=new Field('custom_test','自定义首行','第一行\n第二行');s.watermark.fields.unshift(f);
     s.watermark.fields[1].label='今日水印这是需要完整显示的长标签';

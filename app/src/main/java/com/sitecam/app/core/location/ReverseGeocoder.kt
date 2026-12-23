@@ -17,7 +17,20 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.resume
 
+data class AddressParts(val province: String, val city: String, val district: String, val detail: String) {
+    fun select(mask: Int): String = listOf(province, city, district, detail)
+        .filterIndexed { index, value -> mask and (1 shl index) != 0 && value.isNotBlank() }
+        .distinct().joinToString("")
+}
+
 class ReverseGeocoder(private val context: Context) {
+    private val partsByText = object : LinkedHashMap<String, AddressParts>(16, .75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, AddressParts>) = size > MAX_CACHE_ENTRIES
+    }
+    fun selectedAddress(text: String, mask: Int): String = synchronized(cacheLock) {
+        if (mask == 15) text else partsByText[text]?.select(mask) ?: text
+    }
+
 
     private data class CacheEntry(val text: String, val resolvedAtMs: Long)
 
@@ -128,11 +141,12 @@ class ReverseGeocoder(private val context: Context) {
             .filter { it.isNotBlank() }
             .distinct()
 
-        return if (parts.isNotEmpty()) {
-            parts.joinToString("")
-        } else {
-            address.getAddressLine(0) ?: ""
+        val result = if (parts.isNotEmpty()) parts.joinToString("") else address.getAddressLine(0) ?: ""
+        if (parts.isNotEmpty()) synchronized(cacheLock) {
+            partsByText[result] = AddressParts(admin, locality, subLocality,
+                listOf(thoroughfare, feature).filter { value -> value.isNotBlank() && listOf(admin, locality, subLocality).none { it.isNotBlank() && value.contains(it) } }.distinct().joinToString(""))
         }
+        return result
     }
 
     private companion object {

@@ -85,6 +85,8 @@ fun QuickWatermarkEditSheet(
     activeTemplate: WatermarkTemplateEntity?,
     fields: List<WatermarkFieldEntity>,
     previewData: WatermarkData,
+    addressParts: Int,
+    onAddressPartToggle: (Int) -> Unit,
     onDismissRequest: () -> Unit,
     onFieldValueChange: (fieldId: Long, newValue: String) -> Unit,
     onFieldToggle: (fieldId: Long, enabled: Boolean) -> Unit,
@@ -151,6 +153,9 @@ fun QuickWatermarkEditSheet(
                             }
                             OutlinedTextField(field.defaultValue, { onFieldValueChange(field.id, it) }, label = { Text(field.label) }, enabled = field.isEnabled,
                                 modifier = Modifier.fillMaxWidth().then(if (field.fieldKey == BuiltInWatermarkFieldKeys.PROJECT_NAME) Modifier.focusRequester(projectFocus) else Modifier).onFocusChanged { if(it.isFocused) focusedFieldId = field.id }, colors = OutlinedTextFieldDefaults.colors(focusedTextColor = TextPrimaryDark, unfocusedTextColor = TextPrimaryDark))
+                            if (field.fieldKey == BuiltInWatermarkFieldKeys.ADDRESS) {
+                                com.sitecam.app.feature.watermark.AddressPartChoices(addressParts, onAddressPartToggle)
+                            }
                         }
                     }
                     item { TextButton(onClick = { showAddDialog = true }) { Text("添加字段", color = EngineeringYellow) } }
@@ -160,7 +165,7 @@ fun QuickWatermarkEditSheet(
                     item { Text("水印宽度 ${((activeTemplate?.widthRatio ?: .6f) * 100).toInt()}%", color = TextPrimaryDark)
                         Slider(activeTemplate?.widthRatio ?: .6f, onWidthChange, valueRange = .3f..0.9f, steps = 11) }
                     item { Text("不透明度 ${((activeTemplate?.opacity ?: .85f) * 100).toInt()}%", color = TextPrimaryDark)
-                        Slider(activeTemplate?.opacity ?: .85f, onOpacityChange, valueRange = .3f..1f) }
+                        Slider(activeTemplate?.opacity ?: .85f, onOpacityChange, valueRange = 0f..1f) }
                 }
             }
         }

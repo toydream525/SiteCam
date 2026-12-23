@@ -10,10 +10,12 @@ import com.sitecam.app.core.database.repository.WatermarkTemplateMutations
 import com.sitecam.app.core.di.AppContainer
 import com.sitecam.app.core.watermark.model.WatermarkStyleCatalog
 import com.sitecam.app.feature.watermark.WatermarkEditorViewModel
+import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import org.junit.Assert.*
@@ -159,6 +161,9 @@ class WatermarkTemplateStateTest {
                 defaultValue = "已填写自定义内容", isEnabled = true, displayOrder = 6))
             val changes = WatermarkTemplateMutations(dao, writerScope)
             val container = mockk<AppContainer>()
+            val addressSettings = mockk<com.sitecam.app.core.preferences.AppSettingsDataStore>()
+            every { addressSettings.addressParts(any()) } returns MutableStateFlow(15)
+            every { container.settingsDataStore } returns addressSettings
             every { container.database } returns database
             every { container.watermarkTemplateMutations } returns changes
             val model = WatermarkEditorViewModel(container, id).also { editor = it }
@@ -193,6 +198,9 @@ class WatermarkTemplateStateTest {
             val id = dao.insertTemplate(WatermarkTemplateEntity(name = "当前模板", isDefault = true))
             val changes = WatermarkTemplateMutations(dao, writerScope)
             val container = mockk<AppContainer>()
+            val addressSettings = mockk<com.sitecam.app.core.preferences.AppSettingsDataStore>()
+            every { addressSettings.addressParts(any()) } returns MutableStateFlow(15)
+            every { container.settingsDataStore } returns addressSettings
             every { container.database } returns database
             every { container.watermarkTemplateMutations } returns changes
             val editor = WatermarkEditorViewModel(container, id).also(models::add)
@@ -248,6 +256,9 @@ class WatermarkTemplateStateTest {
             val original = dao.getFieldsForTemplateSync(id).associateBy { it.fieldKey }
             val other = dao.getFieldsForTemplateSync(otherId)
             val container = mockk<AppContainer>()
+            val addressSettings = mockk<com.sitecam.app.core.preferences.AppSettingsDataStore>()
+            every { addressSettings.addressParts(any()) } returns MutableStateFlow(15)
+            every { container.settingsDataStore } returns addressSettings
             every { container.database } returns database
             every { container.watermarkTemplateMutations } returns WatermarkTemplateMutations(dao, writerScope)
             val model = WatermarkEditorViewModel(container, id).also { editor = it }
@@ -302,6 +313,9 @@ class WatermarkTemplateStateTest {
             }
             val changes = WatermarkTemplateMutations(delayedDao, writerScope)
             val container = mockk<AppContainer>()
+            val addressSettings = mockk<com.sitecam.app.core.preferences.AppSettingsDataStore>()
+            every { addressSettings.addressParts(any()) } returns MutableStateFlow(15)
+            every { container.settingsDataStore } returns addressSettings
             every { container.database } returns database
             every { container.watermarkTemplateMutations } returns changes
             val model = WatermarkEditorViewModel(container, id).also { editor = it }
@@ -405,6 +419,48 @@ class WatermarkTemplateStateTest {
             )
             assertEquals(migrated, dao.getFieldsForTemplateSync(id))
         } finally { database.close() }
+    }
+
+    @Test fun addressPartsStayWithTheirTemplateAndDoNotReplaceManualAddress(): Unit = runBlocking {
+        Dispatchers.setMain(Dispatchers.Unconfined)
+        val database = Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(), AppDatabase::class.java)
+            .allowMainThreadQueries().build()
+        val writerScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val models = mutableListOf<WatermarkEditorViewModel>()
+        try {
+            val dao = database.watermarkDao()
+            val firstId = dao.insertTemplate(WatermarkTemplateEntity(name = "模板一"))
+            val secondId = dao.insertTemplate(WatermarkTemplateEntity(name = "模板二"))
+            dao.insertFields(com.sitecam.app.core.watermark.model.builtInWatermarkFieldsForTemplate(firstId))
+            val address = dao.getFieldsForTemplateSync(firstId).first { it.fieldKey == "ADDRESS" }
+            dao.updateFieldValue(address.id, "手写完整地址")
+            val values = mutableMapOf(firstId to MutableStateFlow(15), secondId to MutableStateFlow(15))
+            val settings = mockk<com.sitecam.app.core.preferences.AppSettingsDataStore>()
+            every { settings.addressParts(any()) } answers { values.getOrPut(firstArg()) { MutableStateFlow(15) } }
+            coEvery { settings.toggleAddressPart(any(), any()) } coAnswers {
+                val value = values.getValue(firstArg())
+                value.value = value.value xor (1 shl secondArg<Int>())
+            }
+            val container = mockk<AppContainer>()
+            every { container.database } returns database
+            every { container.settingsDataStore } returns settings
+            every { container.watermarkTemplateMutations } returns WatermarkTemplateMutations(dao, writerScope)
+            val first = WatermarkEditorViewModel(container, firstId).also(models::add)
+            val second = WatermarkEditorViewModel(container, secondId).also(models::add)
+            withTimeout(10_000) { first.uiState.first { it.template?.id == firstId && it.fields.isNotEmpty() } }
+            withTimeout(10_000) { second.uiState.first { it.template?.id == secondId } }
+            first.toggleAddressPart(0)
+            val changed = withTimeout(10_000) { first.uiState.first { it.addressParts == 14 } }
+            assertEquals("手写完整地址", changed.previewData.builtInValue("ADDRESS"))
+            assertEquals(15, second.uiState.value.addressParts)
+            val reopened = WatermarkEditorViewModel(container, firstId).also(models::add)
+            assertEquals(14, withTimeout(10_000) { reopened.uiState.first { it.template?.id == firstId && it.addressParts == 14 } }.addressParts)
+        } finally {
+            models.forEach { it.viewModelScope.cancel() }
+            writerScope.cancel()
+            database.close()
+            Dispatchers.resetMain()
+        }
     }
 
 }

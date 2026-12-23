@@ -34,10 +34,54 @@ object NativeZoomPolicy {
         return min..max
     }
 
-    fun presets(lenses: List<CameraLensCapability>): List<Float> = lenses.flatMap(::nativeRatios)
-        .sorted().fold(emptyList()) { result, ratio ->
-            if (result.any { abs(it - ratio) < .025f }) result else result + ratio
+    private fun sameDisplayLabel(first: Float, second: Float): Boolean =
+        if (first < .75f && second < .75f) round(first * 100f) == round(second * 100f)
+        else if (first >= .75f && second >= .75f) round(first * 10f) == round(second * 10f)
+        else false
+
+    fun distinctPresets(ratios: List<Float>): List<Float> = ratios.sorted().fold(emptyList()) { result, ratio ->
+        if (result.any { sameDisplayLabel(it, ratio) }) result else result + ratio
+    }
+
+    fun presets(lenses: List<CameraLensCapability>): List<Float> = distinctPresets(lenses.flatMap(::nativeRatios))
+
+    /** Physical metadata can identify reachable field-of-view stops even when
+     * the platform does not permit binding the physical output independently. */
+    fun logicalOpticalShortcuts(
+        logical: CameraLensCapability,
+        members: List<CameraLensCapability>,
+        minimum: Float,
+        maximum: Float
+    ): List<Float> {
+        if (!logical.isLogicalCamera || !minimum.isFinite() || !maximum.isFinite() || minimum <= 0f || maximum < minimum) return emptyList()
+        val range = minimum..maximum
+        return members.asSequence()
+            .filter { it.cameraId in logical.physicalMemberIds && it.lensFacing == logical.lensFacing }
+            .mapNotNull { CameraLensRoleClassifier.equivalentZoomRatio(logical.horizontalFovDegrees, it.horizontalFovDegrees) }
+            .filter { it.isFinite() && it > 0f && it in range }
+            .map { ratio ->
+                // Align a measured ultra-wide member near the session floor to
+                // the real ultra-wide boundary so tapping it reaches full FOV.
+                if (minimum < 1f && ratio < 1f && abs(ratio - minimum) <= .12f) minimum
+                else shortcutRatio(ratio, range)
+            }
+            .toList()
+            .sorted()
+    }
+
+    /** Keep shortcuts restrained to real lenses; only add logical ultra-wide floor and 1x baseline. */
+    fun sessionShortcuts(native: List<Float>, minimum: Float, maximum: Float): List<Float> {
+        val result = native.toMutableList()
+        if (minimum.isFinite() && maximum.isFinite() && minimum > 0f && minimum <= maximum) {
+            if (minimum < 1f && native.none { it < 1f } && result.none { sameDisplayLabel(it, minimum) }) {
+                result.add(minimum)
+            }
+            if (1f in minimum..maximum && result.none { sameDisplayLabel(it, 1f) }) {
+                result.add(1f)
+            }
         }
+        return result.sorted()
+    }
 
     fun targetLens(
         lenses: List<CameraLensCapability>,

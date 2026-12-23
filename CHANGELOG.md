@@ -1,5 +1,20 @@
 # 更新日志
 
+## v0.5.0 — 2026-12-24
+
+- 新增智能画质默认档位并优化远距离文字拍摄清晰度（issue#16）。
+- 支持地点水印按省、市、区县、具体地点独立选择（issue#17）。
+- 支持完全透明的水印背景（issue#18）。
+- 修复录像约 1 分钟自动结束的问题，支持长时间连续录像。
+- 优化多机型真实镜头变焦直达与拍照工具栏显示效果。
+- 修复鸿蒙工程编辑后水印未立即刷新的问题，并完善多形态界面适配。
+- 重做四步功能指引，并在设置中新增检查更新入口。
+
+### 下载
+
+- Android：[Release APK](https://github.com/toydream525/SiteCam/releases/download/v0.5.0/SiteCam-0.5.0-Android-Release.apk) · [Debug APK](https://github.com/toydream525/SiteCam/releases/download/v0.5.0/SiteCam-0.5.0-Android-Debug.apk)
+- HarmonyOS：[Release-Unsigned HAP](https://github.com/toydream525/SiteCam/releases/download/v0.5.0/SiteCam-0.5.0-HarmonyOS-Release-Unsigned.hap)，需自行签名后安装；[华为应用市场](appmarket://details?id=com.sitecam.app)的新版本以审核进度为准。
+
 ## v0.4.7 — 2026-11-23
 
 - 鸿蒙版支持通过系统分享转发工程压缩包。

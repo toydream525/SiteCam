@@ -1,3 +1,4 @@
+import { enableOpticalStabilization } from '../../../../main/ets/core/CameraEnhancement';
 import { CaptureOrientationChecks } from '../CaptureOrientationChecks';
 import { missingVideoCodec } from '../VideoEnvironment';
 import { RedBlueRepairChecks } from '../RedBlueRepairChecks';
@@ -29,7 +30,7 @@ import { LocationServiceChecks } from '../LocationServiceChecks';
 import { PermissionGuideChecks } from '../PermissionGuideChecks';
 import { AddressRefreshPlacementChecks } from '../AddressRefreshPlacementChecks';
 import { ProjectPanelGeometryChecks } from '../ProjectPanelGeometryChecks';
-import { CameraLensCapability, buildReferenceZoomPresets, buildSessionZoomPresets, buildZoomPresets, isNearestZoomPreset, isValidZoomRatio, lensRoleForCameraType, lensRoleFromPublicFacts, nativeLensForZoom, nearbyZoomPointFocalLength, referenceZoomFactor, referenceZoomFromSession, sessionZoomFromReference, zoomPresetLabel } from '../../../../main/ets/core/CameraCapability';
+import { CameraLensCapability, buildReferenceZoomPresets, buildSessionZoomPresets, buildZoomPresets, isNearestZoomPreset, isValidZoomRatio, lensRoleForCameraType, lensRoleFromPublicFacts, matchedLogicalLensZoomPresets, nativeLensForZoom, nearbyZoomPointFocalLength, referenceZoomFactor, referenceZoomFromSession, sessionZoomFromReference, zoomPresetLabel, zoomPresetsWithLensEvidence } from '../../../../main/ets/core/CameraCapability';
 class Result {name: string='';pass: boolean=false;skipped: boolean=false;message: string='';}
 function gpsDms(value: string): number { const p=value.split(',').map((v:string)=>Number(v.trim())); if(p.length!==3||p.some((v:number)=>!Number.isFinite(v)))throw new Error('GPS EXIF不是DMS格式'); return p[0]+p[1]/60+p[2]/3600; }
 @Entry @Component
@@ -75,13 +76,23 @@ struct Verification {
   await this.check('竖屏倍率依当前窗口',async()=>{
     for(const kind of ['phone','tablet'])for(const foldable of [true,false]){this.assert(compactPhonePortrait('REGULAR',foldable,kind,390,720),'竖窗倍率未收敛');this.assert(!compactPhonePortrait('WIDE',foldable,kind,720,390),'横窗误用竖窗倍率');}
   });
+  await this.check('光学防抖能力探测与回退',async()=>{
+    let probes=0,applies=0;
+    this.assert(!enableOpticalStabilization(23,()=>{probes++;return true;},()=>{applies++;})&&probes===0&&applies===0,'旧系统不应访问 OIS');
+    this.assert(!enableOpticalStabilization(24,()=>false,()=>{applies++;})&&applies===0,'不支持时不应设置 OIS');
+    this.assert(enableOpticalStabilization(24,()=>true,()=>{applies++;})&&applies===1,'支持时未启用 OIS');
+    this.assert(!enableOpticalStabilization(24,()=>{throw new Error('unavailable');},()=>{})&&!enableOpticalStabilization(24,()=>true,()=>{throw new Error('failed');}),'能力查询或设置失败未回退');
+  });
   await this.check('公开镜头能力与动态倍率入口',async()=>{
     const presets=buildZoomPresets(.54,5,[.54,1,3.2]);
     this.assert(presets.includes(.54)&&presets.includes(1)&&presets.includes(3.2)&&!presets.includes(2),'原生倍率遗漏或加入了固定数字倍率');
     this.assert(presets.length===3&&!presets.includes(.5),'未公开倍率被误当快捷物理镜头');
     this.assert(buildZoomPresets(.54,5,[]).length===0,'单靠数字范围伪造了镜头入口');
-    this.assert(buildSessionZoomPresets(.54,10,1,[5.5,2]).join(',')==='0.54,1,2,5.5','会话快捷倍率未保留实际范围和公开倍率点');
-    this.assert(buildSessionZoomPresets(1,10).join(',')==='1'&&buildSessionZoomPresets(1,10,1,[7400103,20]).join(',')==='1','会话快捷倍率混入虚构档位或错误码');
+    this.assert(buildSessionZoomPresets(.54,10,1).join(',')==='0.54,1','会话兜底倍率应克制为超广角下限与主摄基准');
+    this.assert(buildSessionZoomPresets(1,10).join(',')==='1'&&buildSessionZoomPresets(1,1).join(',')==='1','无超广角时不应凭空补出数码倍率');
+    this.assert(zoomPresetsWithLensEvidence([.54,1,2,3,5,10],[1,5]).join(',')==='0.54,1,5','无真实镜头证据的数码倍率泄漏到了快捷入口');
+    const logicalTele=new CameraLensCapability();logicalTele.logical=true;logicalTele.constituentEquivalentFocalLengths=[13,24,120];
+    this.assert(matchedLogicalLensZoomPresets(logicalTele,.54,10,1,[.54,1,2,3,5,10],[13,24,48,72,120,240]).join(',')==='0.54,1,5','逻辑多摄未按真实成员焦距匹配原生倍率');
     this.assert(isNearestZoomPreset(.54,.54,presets)&&!isNearestZoomPreset(.54,.6,presets),'倍率选中态重叠');
     this.assert(lensRoleForCameraType(2)==='ULTRA_WIDE'&&lensRoleForCameraType(3)==='TELEPHOTO','公开相机类型未识别');
     this.assert(lensRoleFromPublicFacts(0,[13])==='ULTRA_WIDE'&&lensRoleFromPublicFacts(0,[77])==='TELEPHOTO'&&lensRoleFromPublicFacts(0,[])==='UNKNOWN'&&lensRoleFromPublicFacts(0,[13,25])==='UNKNOWN','未公开物理焦距被误判为镜头角色');

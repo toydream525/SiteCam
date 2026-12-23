@@ -51,10 +51,15 @@ fun WatermarkCustomizationScreen(viewModel: WatermarkEditorViewModel, onNavigate
                 "内容" -> {
                     state.fields.forEach { field ->
                         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-                            Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                OutlinedTextField(field.defaultValue, { viewModel.updateFieldValue(field, it) }, label = { Text(field.label) },
-                                    modifier = Modifier.weight(1f), enabled = field.isEnabled, minLines = 1, maxLines = 3)
-                                Switch(field.isEnabled, { viewModel.toggleField(field) })
+                            Column(Modifier.fillMaxWidth().padding(12.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    OutlinedTextField(field.defaultValue, { viewModel.updateFieldValue(field, it) }, label = { Text(field.label) },
+                                        modifier = Modifier.weight(1f), enabled = field.isEnabled, minLines = 1, maxLines = 3)
+                                    Switch(field.isEnabled, { viewModel.toggleField(field) })
+                                }
+                                if (field.fieldKey == "ADDRESS") {
+                                    AddressPartChoices(state.addressParts, viewModel::toggleAddressPart)
+                                }
                             }
                         }
                     }
@@ -99,7 +104,7 @@ fun WatermarkCustomizationScreen(viewModel: WatermarkEditorViewModel, onNavigate
                         }
                     }
                     WatermarkControl("不透明度", "${((state.template?.opacity ?: .85f) * 100).toInt()}%") {
-                        Slider(state.template?.opacity ?: .85f, viewModel::updateOpacity, valueRange = .3f..1f, steps = 6)
+                        Slider(state.template?.opacity ?: .85f, viewModel::updateOpacity, valueRange = 0f..1f, steps = 9)
                     }
                     WatermarkControl("位置", "") {
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -160,6 +165,24 @@ fun WatermarkCustomizationScreen(viewModel: WatermarkEditorViewModel, onNavigate
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(Modifier.fillMaxWidth()) { Text(title, Modifier.weight(1f), fontWeight = FontWeight.Bold); Text(value) }
             content()
+        }
+    }
+}
+
+@Composable
+internal fun AddressPartChoices(mask: Int, toggle: (Int) -> Unit) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        listOf("省", "市", "区县", "具体地点").forEachIndexed { index, label ->
+            FilterChip(
+                selected = mask and (1 shl index) != 0,
+                onClick = { toggle(index) },
+                label = { Text(label) },
+                shape = RoundedCornerShape(50),
+                colors = FilterChipDefaults.filterChipColors(
+                    selectedContainerColor = EngineeringYellow,
+                    selectedLabelColor = Color(0xFF231A00)
+                )
+            )
         }
     }
 }

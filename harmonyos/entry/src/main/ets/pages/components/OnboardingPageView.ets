@@ -1,19 +1,21 @@
-import { image } from '@kit.ImageKit';
 
 const BG:Resource=$r('app.color.page_bg');
 const TEXT:Resource=$r('app.color.text_primary');
 const MUTED:Resource=$r('app.color.text_secondary');
 const YELLOW='#FFB300';
 const TITLES:string[]=['先选工程，\n照片不混放','横拍竖拍，\n自己选择','按日期找照片，\n随手记问题','资料统一导出，\n完工及时锁定'];
-const ILLUSTRATIONS:string[]=['first-launch-project-hd.png','first-launch-capture-hd.png','first-launch-media-hd.png','first-launch-archive-hd.png'];
+const GUIDE_BASE:Resource[]=[$r('app.media.guide_project_base'),$r('app.media.guide_capture_base'),$r('app.media.guide_media_base'),$r('app.media.guide_archive_base')];
+const GUIDE_ACCENT:Resource[]=[$r('app.media.guide_project_accent'),$r('app.media.guide_capture_accent'),$r('app.media.guide_media_accent'),$r('app.media.guide_archive_accent')];
 
 @Component export struct OnboardingPageView {
  @Prop @Watch('stepChanged') step:number=0;
  @Prop viewportHeight:number=720;
  @State viewportWidth:number=390;
  @StorageProp('fontSizeScale') systemFontScale:number=1;
- @State illustration:image.PixelMap|undefined=undefined;
- private illustrationToken:number=0;
+ @State artOpacity:number=1;
+ @State artMotion:number=0;
+ private artAnimationTimer:number=-1;
+ private detailTimer:number=-1;
  onNext:()=>void=()=>{};
  onSkip:()=>void=()=>{};
  currentIndex():number{return Math.max(0,Math.min(3,this.step));}
@@ -30,26 +32,27 @@ const ILLUSTRATIONS:string[]=['first-launch-project-hd.png','first-launch-captur
  private guideBodyHeight():number{return this.guideContentHeight()-48;}
  private guideWideArtWidth():number{return Math.max(100,Math.min(this.guideLeftWidth(),this.guideBodyHeight()*386/445));}
  /** Two columns only when they keep the artwork at least as large as the single column. */
- private wideLayout():boolean{return this.viewportWidth>=600&&this.guideContentHeight()<this.viewportWidth*1.35&&this.guideWideArtWidth()>=this.illustrationWidth();}
- aboutToAppear():void {void this.loadIllustration();}
- aboutToDisappear():void {this.illustrationToken++;const previous=this.illustration;this.illustration=undefined;void previous?.release();}
- private stepChanged():void {void this.loadIllustration();}
- private async loadIllustration():Promise<void>{
-  const token=++this.illustrationToken;
-  const step=this.currentIndex();
-  let source:image.ImageSource|undefined=undefined;
-  try{
-   const bytes=await this.getUIContext().getHostContext()!.resourceManager.getRawFileContent(ILLUSTRATIONS[step]);
-   source=image.createImageSource(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength));
-   const cropped=await source.createPixelMap();
-   if(token!==this.illustrationToken){await cropped.release();return;}
-   const previous=this.illustration;this.illustration=cropped;await previous?.release();
-  }catch(e){console.warn('SITECAM_GUIDE_ILLUSTRATION '+String(e));}
-  finally{await source?.release();}
+ private wideLayout():boolean{return this.systemFontScale<=1.2&&this.viewportWidth>=600&&this.guideContentHeight()<this.viewportWidth*1.35&&this.guideWideArtWidth()>=this.illustrationWidth();}
+ aboutToAppear():void {
+  this.detailTimer=setInterval(()=>{this.getUIContext().animateTo({duration:1200,curve:Curve.EaseInOut},()=>{this.artMotion=this.artMotion===0?1:0;});},1200);
+ }
+ aboutToDisappear():void {if(this.artAnimationTimer>=0)clearTimeout(this.artAnimationTimer);if(this.detailTimer>=0)clearInterval(this.detailTimer);}
+ private stepChanged():void {
+  if(this.artAnimationTimer>=0)clearTimeout(this.artAnimationTimer);
+  this.artOpacity=0;
+  this.artAnimationTimer=setTimeout(()=>{this.getUIContext().animateTo({duration:300,curve:Curve.EaseOut},()=>{this.artOpacity=1;});},0);
+ }
+ @Builder private guideArt(width:number){
+  Stack({alignContent:Alignment.Center}){
+   Image(GUIDE_BASE[this.currentIndex()]).width(width).height(width*445/386).objectFit(ImageFit.Contain);
+   Image(GUIDE_ACCENT[this.currentIndex()]).width(width).height(width*445/386).objectFit(ImageFit.Contain)
+    .translate({x:this.currentIndex()===1?3*this.artMotion:0,y:(this.currentIndex()===0||this.currentIndex()===3)?-4*this.artMotion:0})
+    .opacity((this.currentIndex()===1||this.currentIndex()===2)?0.72+0.28*this.artMotion:1);
+  }.width(width).height(width*445/386).opacity(this.artOpacity).accessibilityLevel('no');
  }
  @Builder private stepContent(){
   Column({space:20}){
-   if(this.illustration){Image(this.illustration).width(this.illustrationWidth()).height(this.illustrationWidth()*445/386).objectFit(ImageFit.Contain).accessibilityLevel('no');}
+   this.guideArt(this.illustrationWidth());
    Text(this.stepTitle()).fontSize(this.viewportWidth>=600?30:28).fontWeight(FontWeight.Bold).fontColor(TEXT).textAlign(TextAlign.Center).width('100%');
   }.width('100%').padding({top:8,bottom:20,left:16,right:16});
  }
@@ -65,7 +68,7 @@ const ILLUSTRATIONS:string[]=['first-launch-project-hd.png','first-launch-captur
  @Builder private wideBody(){
   Row({space:32}){
    Column(){
-    if(this.illustration){Image(this.illustration).width(this.guideWideArtWidth()).height(this.guideWideArtWidth()*445/386).objectFit(ImageFit.Contain).accessibilityLevel('no');}
+    this.guideArt(this.guideWideArtWidth());
    }.layoutWeight(1).height('100%').justifyContent(FlexAlign.Center).alignItems(HorizontalAlign.Center);
    Column({space:24}){
     Text(this.wideStepTitle()).fontSize(30).fontWeight(FontWeight.Bold).fontColor(TEXT).textAlign(TextAlign.Center).width('100%');

@@ -11,7 +11,7 @@
 </p>
 
 <p>
-  <a href="https://github.com/toydream525/SiteCam/releases/tag/v0.4.7"><img src="https://img.shields.io/badge/Release-v0.4.7-blue.svg?style=flat-square" alt="Release v0.4.7" /></a>
+  <a href="https://github.com/toydream525/SiteCam/releases/tag/v0.5.0"><img src="https://img.shields.io/badge/Release-v0.5.0-blue.svg?style=flat-square" alt="Release v0.5.0" /></a>
   <img src="https://img.shields.io/badge/Android-8.0%2B-3DDC84.svg?style=flat-square&logo=android&logoColor=white" alt="Android 8.0+" />
   <img src="https://img.shields.io/badge/HarmonyOS-Native%20Beta-0A59F7.svg?style=flat-square" alt="HarmonyOS Native" />
   <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-green.svg?style=flat-square" alt="License: MIT" /></a>
@@ -19,7 +19,7 @@
 </p>
 
 <p>
-  <a href="https://github.com/toydream525/SiteCam/releases/download/v0.4.7/SiteCam-0.4.7-Android-Release.apk"><strong>⬇️ Download Android APK</strong></a> &nbsp;·&nbsp;
+  <a href="https://github.com/toydream525/SiteCam/releases/download/v0.5.0/SiteCam-0.5.0-Android-Release.apk"><strong>⬇️ Download Android APK</strong></a> &nbsp;·&nbsp;
   <a href="appmarket://details?id=com.sitecam.app">🌸 Huawei AppGallery (HarmonyOS)</a> &nbsp;·&nbsp;
   <a href="https://yuriaqua.com/sitecam/">🌐 Website</a> &nbsp;·&nbsp;
   <a href="./docs/USER_GUIDE.md">📖 User Guide (CN)</a> &nbsp;·&nbsp;
@@ -32,7 +32,7 @@
 
 ## ✨ Feature Preview
 
-Capture jobsite photos with structured watermarks, organize media by project, log field issues, and export deliverable packages in one tap. Current release: **v0.4.7**, with foldable/tablet layout support (beta) and a native HarmonyOS build.
+Capture jobsite photos with structured watermarks, organize media by project, log field issues, and export deliverable packages in one tap. Current release: **v0.5.0**, with foldable/tablet layout support (beta) and a native HarmonyOS build.
 
 <table>
   <tr>
@@ -80,8 +80,8 @@ Capture jobsite photos with structured watermarks, organize media by project, lo
 
 | Platform | Status | Download |
 | :--- | :--- | :--- |
-| **🤖 Android** | **v0.4.7 Stable** (Android 8.0+) | [Release APK](https://github.com/toydream525/SiteCam/releases/download/v0.4.7/SiteCam-0.4.7-Android-Release.apk) |
-| **🌸 HarmonyOS** | **v0.4.7 Native** | [Huawei AppGallery](appmarket://details?id=com.sitecam.app) · [Unsigned HAP](https://github.com/toydream525/SiteCam/releases/download/v0.4.7/SiteCam-0.4.7-HarmonyOS-Release-Unsigned.hap) · [Signing Guide](harmonyos/README.md) |
+| **🤖 Android** | **v0.5.0 Stable** (Android 8.0+) | [Release APK](https://github.com/toydream525/SiteCam/releases/download/v0.5.0/SiteCam-0.5.0-Android-Release.apk) |
+| **🌸 HarmonyOS** | **v0.5.0 Native** | [Huawei AppGallery](appmarket://details?id=com.sitecam.app) · [Unsigned HAP](https://github.com/toydream525/SiteCam/releases/download/v0.5.0/SiteCam-0.5.0-HarmonyOS-Release-Unsigned.hap) · [Signing Guide](harmonyos/README.md) |
 | **🍎 iOS / iPadOS** | In development | — |
 
 > [!NOTE]
@@ -98,12 +98,15 @@ Capture jobsite photos with structured watermarks, organize media by project, lo
 
 ---
 
-## 🆕 Latest Release (v0.4.7)
+## 🆕 Latest Release (v0.5.0)
 
-- Added system share forwarding for project ZIP archives on HarmonyOS.
-- Unified project ZIP naming across Android and HarmonyOS.
-- Fixed aspect-ratio mismatch when saving watermarked and clean photos simultaneously.
-- Added simultaneous field name and value entry when adding custom watermark fields on Android.
+- Added Smart Quality as the default photo profile and improved distant text clarity (issue#16).
+- Added independent toggles for province, city, district, and street detail in location watermarks (issue#17).
+- Added fully transparent watermark background support (issue#18).
+- Fixed video recording stopping after about 1 minute to support long continuous recording.
+- Improved native optical lens zoom shortcuts and camera toolbar visual consistency across devices.
+- Fixed HarmonyOS watermark refresh after editing projects and refined multi-form-factor layouts.
+- Redesigned the 4-step onboarding guide and added a Check for Updates entry in Settings.
 
 👉 [Full Changelog](CHANGELOG.md) · [Report an Issue](https://github.com/toydream525/SiteCam/issues)
 

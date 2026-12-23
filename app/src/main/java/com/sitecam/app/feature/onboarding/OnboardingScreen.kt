@@ -14,6 +14,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -37,12 +38,7 @@ private val guidePages = listOf(
     GuidePage("资料统一导出，\n完工及时锁定", "导出文件夹与锁定工程示意")
 )
 
-private val guideArtwork = intArrayOf(
-    R.drawable.onboarding_project_hd,
-    R.drawable.onboarding_capture_hd,
-    R.drawable.onboarding_media_hd,
-    R.drawable.onboarding_archive_hd
-)
+private val guideArtwork = arrayOf("project", "capture", "media", "archive")
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -199,9 +195,6 @@ private fun GuideDots(pageIndex: Int) {
     }
 }
 
-// openRawResource also opens file-backed PNG drawable assets; the decoder
-// needs the source bytes rather than a scaled Drawable.
-@android.annotation.SuppressLint("ResourceType")
 @Composable
 private fun OnboardingIllustration(
     pageIndex: Int,
@@ -209,12 +202,36 @@ private fun OnboardingIllustration(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    val artwork = remember(context, pageIndex) {
-        // Native-resolution redraws of the adopted illustrations; no page UI is baked in.
-        context.resources.openRawResource(guideArtwork[pageIndex.coerceIn(0, 3)]).use { stream ->
-            requireNotNull(BitmapFactory.decodeStream(stream)).asImageBitmap()
+    val loader = remember(context) {
+        coil.ImageLoader.Builder(context).components { add(coil.decode.SvgDecoder.Factory()) }.build()
+    }
+    var raised by remember(pageIndex) { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(pageIndex) {
+        while (true) {
+            raised = !raised
+            kotlinx.coroutines.delay(1200)
         }
     }
-    Image(bitmap = artwork, contentDescription = description,
-        modifier = modifier, contentScale = ContentScale.Fit)
+    val motion by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (raised) 1f else 0f,
+        animationSpec = androidx.compose.animation.core.tween(1200, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+        label = "guide detail"
+    )
+    androidx.compose.animation.Crossfade(targetState = pageIndex, label = "guide artwork") { page ->
+        Box(modifier) {
+            val name = guideArtwork[page.coerceIn(0, 3)]
+            coil.compose.AsyncImage(
+                model = "file:///android_asset/guide/${name}_base.svg", imageLoader = loader,
+                contentDescription = description, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit
+            )
+            coil.compose.AsyncImage(
+                model = "file:///android_asset/guide/${name}_accent.svg", imageLoader = loader,
+                contentDescription = null, modifier = Modifier.fillMaxSize().graphicsLayer {
+                    translationY = if (page == 0 || page == 3) -4.dp.toPx() * motion else 0f
+                    translationX = if (page == 1) 3.dp.toPx() * motion else 0f
+                    alpha = if (page == 1 || page == 2) .72f + .28f * motion else 1f
+                }, contentScale = ContentScale.Fit
+            )
+        }
+    }
 }

@@ -33,8 +33,8 @@ android {
         applicationId = "com.sitecam.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 27
-        versionName = "0.4.7"
+        versionCode = 28
+        versionName = "0.5.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -144,6 +144,7 @@ dependencies {
     implementation(libs.androidx.camera.lifecycle)
     implementation(libs.androidx.camera.view)
     implementation(libs.androidx.camera.video)
+    implementation(libs.androidx.camera.extensions)
 
     // Room
     implementation(libs.androidx.room.runtime)
@@ -159,6 +160,7 @@ dependencies {
 
     // Coil Image Loading
     implementation(libs.coil.compose)
+    implementation("io.coil-kt:coil-svg:2.7.0")
 
     // EXIF & Location
     implementation(libs.androidx.exifinterface)

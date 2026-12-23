@@ -16,7 +16,7 @@ export function resolveFields(s: Snapshot): Field[] {
     let value=f.key==='elevation' ? formatElevation(s.fix,s.locationStatus) : f.value;
     if (!value) switch (f.key) {
       case 'project': value=s.project; break; case 'category': value=s.category; break;
-      case 'time': value=watermarkTimeText(s.timestamp); break; case 'address': value=s.address; break;
+      case 'time': value=watermarkTimeText(s.timestamp); break; case 'address': value=selectedAddress(s); break;
       case 'gps': value=s.fix ? `${s.fix.latitude.toFixed(6)}, ${s.fix.longitude.toFixed(6)}${s.locationStatus==='STALE'?'（旧定位）':''}` : ''; break;
       case 'user': value=s.watermark.user; break;
       case 'weather': value=''; break;
@@ -26,6 +26,16 @@ export function resolveFields(s: Snapshot): Field[] {
   if (s.presentationVersion!==2 && s.watermark.style==='ENGINEERING_BLUE') out.sort((a: Field,b: Field)=>rank(a.key,'project','time')-rank(b.key,'project','time'));
   if (s.presentationVersion!==2 && s.watermark.style==='TIME_LOCATION') out.sort((a: Field,b: Field)=>rank(a.key,'time','address')-rank(b.key,'time','address'));
   return out;
+}
+function selectedAddress(s:Snapshot):string {
+  const parts=s.fix?.addressParts;
+  if(!s.addressIsAutomatic||!parts)return s.address;
+  if(s.watermark.addressProvince!==false&&s.watermark.addressCity!==false&&s.watermark.addressDistrict!==false&&s.watermark.addressDetail!==false)return s.address;
+  const out:string[]=[];
+  const add=(v:string,on:boolean):void=>{if(on&&v&&!out.includes(v))out.push(v);};
+  add(parts.province,s.watermark.addressProvince!==false);add(parts.city,s.watermark.addressCity!==false);
+  add(parts.district,s.watermark.addressDistrict!==false);add(parts.detail,s.watermark.addressDetail!==false);
+  return out.join('');
 }
 export function formatElevation(fix: Fix|null,locationStatus: string): string {
   const altitude=fix?.altitude;
@@ -101,5 +111,29 @@ function build(ctx: DrawingContext,w: number,h: number,snap: Snapshot,scale: num
 }
 function roundedPath(ctx: DrawingContext,x:number,y:number,w:number,h:number,radius:number): void { const r0=Math.min(radius,Math.min(w,h)/2);ctx.beginPath();ctx.moveTo(x+r0,y);ctx.lineTo(x+w-r0,y);ctx.quadraticCurveTo(x+w,y,x+w,y+r0);ctx.lineTo(x+w,y+h-r0);ctx.quadraticCurveTo(x+w,y+h,x+w-r0,y+h);ctx.lineTo(x+r0,y+h);ctx.quadraticCurveTo(x,y+h,x,y+h-r0);ctx.lineTo(x,y+r0);ctx.quadraticCurveTo(x,y,x+r0,y);ctx.closePath(); }
 function line(r: Layout,x: number,y: number,w: number,h: number,color: string): void {const d=new InkRect();d.x=x;d.y=y;d.w=w;d.h=h;d.color=color;r.rects.push(d);}
-export function paintWatermark(ctx: DrawingContext,w: number,h: number,s: Snapshot): Layout {const r=layoutWatermark(ctx,w,h,s);ctx.save();ctx.globalAlpha=Math.max(0,Math.min(1,s.watermark.opacity));ctx.fillStyle=r.background;roundedPath(ctx,r.x,r.y,r.w,r.h,r.radius);ctx.fill();ctx.globalAlpha=1;if(r.header){ctx.fillStyle=r.accent;ctx.fillRect(r.x,r.y,r.w,r.header);}if(s.watermark.style==='CLASSIC'){ctx.fillStyle=r.accent;ctx.fillRect(r.x,r.y,r.accentWidth,r.h);}for(const d of r.rects){ctx.fillStyle=d.color;ctx.fillRect(d.x,d.y,d.w,d.h);}for(const l of r.lines){ctx.font=`${l.bold?'bold':'normal'} ${l.size}px ${fontFamily(s.watermark.fontId)}`;ctx.fillStyle=s.watermark.textColor||l.color;ctx.fillText(l.text,l.x,l.y);}if(s.watermark.style==='WHITEBOARD'){ctx.strokeStyle='#17212B';ctx.lineWidth=Math.max(1,Math.min(w,h)/540);ctx.strokeRect(r.x,r.y,r.w,r.h);}ctx.restore();return r;}
+function outlineColor(color:string):string {
+  const hex=color.startsWith('#')?color.slice(-6):'';
+  if(hex.length!==6)return 'rgba(0,0,0,0.82)';
+  const r=parseInt(hex.slice(0,2),16),g=parseInt(hex.slice(2,4),16),b=parseInt(hex.slice(4,6),16);
+  return Number.isFinite(r)&&Number.isFinite(g)&&Number.isFinite(b)&&r*299+g*587+b*114<128000?'rgba(255,255,255,0.82)':'rgba(0,0,0,0.82)';
+}
+export function paintWatermark(ctx: DrawingContext,w: number,h: number,s: Snapshot): Layout {
+  const r=layoutWatermark(ctx,w,h,s), transparent=s.watermark.opacity<=0;
+  ctx.save();
+  if(!transparent){
+    ctx.globalAlpha=Math.max(0,Math.min(1,s.watermark.opacity));ctx.fillStyle=r.background;roundedPath(ctx,r.x,r.y,r.w,r.h,r.radius);ctx.fill();
+    ctx.globalAlpha=1;
+    if(r.header){ctx.fillStyle=r.accent;ctx.fillRect(r.x,r.y,r.w,r.header);}
+    if(s.watermark.style==='CLASSIC'){ctx.fillStyle=r.accent;ctx.fillRect(r.x,r.y,r.accentWidth,r.h);}
+    for(const d of r.rects){ctx.fillStyle=d.color;ctx.fillRect(d.x,d.y,d.w,d.h);}
+    if(s.watermark.style==='WHITEBOARD'){ctx.strokeStyle='#17212B';ctx.lineWidth=Math.max(1,Math.min(w,h)/540);ctx.strokeRect(r.x,r.y,r.w,r.h);}
+  }
+  for(const l of r.lines){
+    ctx.font=`${l.bold?'bold':'normal'} ${l.size}px ${fontFamily(s.watermark.fontId)}`;
+    const color=s.watermark.textColor||l.color;
+    if(s.watermark.opacity<=.3){ctx.strokeStyle=outlineColor(color);ctx.lineWidth=Math.max(1,l.size*.09);ctx.lineJoin='round';ctx.strokeText(l.text,l.x,l.y);}
+    ctx.fillStyle=color;ctx.fillText(l.text,l.x,l.y);
+  }
+  ctx.restore();return r;
+}
 export function watermarkPixelMap(w: number,h: number,s: Snapshot): image.PixelMap {const canvas=new OffscreenCanvas(w,h,LengthMetricsUnit.PX);const ctx=canvas.getContext('2d');paintWatermark(ctx,w,h,s);return ctx.getPixelMap(0,0,w,h);}

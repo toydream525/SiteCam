@@ -34,7 +34,7 @@ class OnboardingPreferences(
     companion object {
         private val HAS_HANDLED_PERMISSION_GUIDE = booleanPreferencesKey("has_handled_permission_guide")
         private val REQUESTED_PERMISSIONS = stringSetPreferencesKey("requested_capture_permissions")
-        private val HAS_DISMISSED_GUIDE = booleanPreferencesKey("has_dismissed_feature_guide")
+        private val HAS_DISMISSED_GUIDE = booleanPreferencesKey("has_dismissed_feature_guide_v050")
     }
 
     val state: Flow<OnboardingState> = store.data.map { preferences ->

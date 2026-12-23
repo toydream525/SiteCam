@@ -18,7 +18,7 @@ fun ExportChoiceDialog(onDismiss: () -> Unit, onZip: (ExportOptions) -> Unit, on
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("导出质量", style = MaterialTheme.typography.titleSmall)
             FilterChip(profile == null, { profile = null }, label = { Text("保持原文件") })
-            PhotoQualityProfile.entries.forEach { option ->
+            PhotoQualityProfile.entries.filterNot { it == PhotoQualityProfile.SMART }.forEach { option ->
                 FilterChip(profile == option, { profile = option }, label = { Text(option.label) })
             }
             Button(onClick = { onZip(ExportOptions(profile)) }, modifier = Modifier.fillMaxWidth()) { Text("导出 ZIP 压缩包") }

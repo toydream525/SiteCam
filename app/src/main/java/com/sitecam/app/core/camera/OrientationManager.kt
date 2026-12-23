@@ -21,6 +21,8 @@ class OrientationManager(context: Context) {
     private val stabilizer = OrientationStabilizer()
     private val handler = Handler(Looper.getMainLooper())
     private var latestAngle = OrientationEventListener.ORIENTATION_UNKNOWN
+    private var lastMotionAt = 0L
+    fun recentlyMoving(): Boolean = SystemClock.elapsedRealtime() - lastMotionAt < 1500L
     private val settleOrientation = Runnable { applySensorOrientation() }
 
     private fun resetPendingOrientation() {
@@ -41,8 +43,13 @@ class OrientationManager(context: Context) {
 
     private val orientationListener = object : OrientationEventListener(context) {
         override fun onOrientationChanged(orientation: Int) {
-            if (isLocked) return
+            if (orientation == ORIENTATION_UNKNOWN) return
+            if (latestAngle != ORIENTATION_UNKNOWN) {
+                val delta = kotlin.math.abs(orientation - latestAngle).let { minOf(it, 360 - it) }
+                if (delta >= 4) lastMotionAt = SystemClock.elapsedRealtime()
+            }
             latestAngle = orientation
+            if (isLocked) return
             applySensorOrientation()
         }
     }

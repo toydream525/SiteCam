@@ -144,6 +144,11 @@ fun CameraScreen(
     val lifecycleOwner = LocalLifecycleOwner.current
     val lifecycleState by lifecycleOwner.lifecycle.currentStateAsState()
     val uiState by viewModel.uiState.collectAsState()
+    DisposableEffect(localView, uiState.isRecordingVideo) {
+        val previous = localView.keepScreenOn
+        if (uiState.isRecordingVideo) localView.keepScreenOn = true
+        onDispose { localView.keepScreenOn = previous }
+    }
     val currentAddressRefreshState by rememberUpdatedState(uiState.addressRefreshState)
     val permissionPreferences = remember(context) { OnboardingPreferences(context) }
     val permissionPreferenceState by permissionPreferences.state.collectAsState(initial = null)
@@ -1168,6 +1173,8 @@ fun CameraScreen(
                 activeTemplate = uiState.activeTemplate,
                 fields = uiState.watermarkFields,
                 previewData = uiState.watermarkData,
+                addressParts = uiState.addressParts,
+                onAddressPartToggle = viewModel::toggleAddressPart,
                 onDismissRequest = { showQuickWatermarkSheet = false },
                 onFieldValueChange = { fieldId, newVal ->
                     viewModel.updateWatermarkFieldValue(fieldId, newVal)

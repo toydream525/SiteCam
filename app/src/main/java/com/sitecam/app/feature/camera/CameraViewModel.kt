@@ -13,7 +13,6 @@ import androidx.room.withTransaction
 import com.sitecam.app.core.camera.CameraCapability
 import com.sitecam.app.core.camera.CameraManager
 import com.sitecam.app.core.camera.OrientationManager
-import com.sitecam.app.core.camera.mayRetainRecordedFrames
 import com.sitecam.app.core.database.entity.MediaItemEntity
 import com.sitecam.app.core.database.entity.ProjectEntity
 import com.sitecam.app.core.database.entity.WatermarkFieldEntity
@@ -31,6 +30,7 @@ import com.sitecam.app.core.watermark.model.WatermarkSnapshotCodec
 import com.sitecam.app.core.watermark.model.resolveWatermarkFields
 import com.sitecam.app.core.watermark.renderer.WatermarkBitmapRenderer
 import com.sitecam.app.core.camera.SnapshotPolicy
+import com.sitecam.app.core.media.PhotoQualityProfile
 import com.sitecam.app.core.camera.captureAndSaveFrames
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.CancellationException
@@ -48,6 +48,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.filterNotNull
@@ -75,6 +77,7 @@ data class CameraUiState(
     val activeTemplate: WatermarkTemplateEntity? = null,
     val watermarkFields: List<WatermarkFieldEntity> = emptyList(),
     val watermarkData: WatermarkData = WatermarkData(),
+    val addressParts: Int = 15,
     val currentLocation: SiteLocation? = null,
     val currentAddress: String = "",
     val addressRefreshState: String = "IDLE", // IDLE, REFRESHING, FAILED_*
@@ -110,6 +113,7 @@ private data class LocatedAddress(
     }
 }
 
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class CameraViewModel(
     private val appContainer: AppContainer
 ) : ViewModel() {
@@ -236,7 +240,11 @@ class CameraViewModel(
             appContainer.settingsDataStore.cameraControlStyle,
             _burstEnabled,
             _isBurstCapturing,
-            _weather
+            _weather,
+            _activeTemplate.flatMapLatest { template ->
+                val id = template?.id ?: 0L
+                appContainer.settingsDataStore.addressParts(id).map { id to it }
+            }
         ) as List<Flow<Any?>>
     ) { array ->
         val project = array[0] as? ProjectEntity
@@ -270,9 +278,12 @@ class CameraViewModel(
             ?.takeIf { it.matches(location) && locationIsFresh }
             ?.text
             .orEmpty()
+        val addressSelection = array[24] as? Pair<*, *>
+        val addressParts = (addressSelection?.second as? Int).takeIf { addressSelection?.first == (template?.id ?: 0L) }
+        val selectedAutomaticAddress = if (addressParts == null) "" else appContainer.reverseGeocoder.selectedAddress(automaticAddress, addressParts)
         val watermarkAddress = resolveWatermarkAddress(
             manualAddress = project?.address,
-            automaticAddress = automaticAddress,
+            automaticAddress = selectedAutomaticAddress,
             locationIsFresh = locationIsFresh
         )
 
@@ -307,8 +318,9 @@ class CameraViewModel(
             activeTemplate = template,
             watermarkFields = fields,
             watermarkData = watermarkData,
+            addressParts = addressParts ?: 15,
             currentLocation = location,
-            currentAddress = automaticAddress,
+            currentAddress = selectedAutomaticAddress,
             addressRefreshState = addressRefreshState,
             cameraCapability = capability,
             currentZoomRatio = zoomRatio,
@@ -338,11 +350,18 @@ class CameraViewModel(
         cameraManager.setZoomCaptureMode(_captureMode.value == CaptureMode.VIDEO)
         viewModelScope.launch {
             combine(appContainer.settingsDataStore.snapshotEnabled,
-                appContainer.settingsDataStore.snapshotShutterSpeed, _burstEnabled, _captureMode) { enabled, speed, burst, mode ->
-                Triple(SnapshotPolicy.enabled(enabled, burst) && mode == CaptureMode.PHOTO, speed, mode)
-            }.collect { (enabled, speed, _) ->
-                if (!_isCapturing.value) cameraManager.configureSnapshot(enabled, speed)
-            }
+                appContainer.settingsDataStore.snapshotShutterSpeed, _burstEnabled, _captureMode,
+                appContainer.settingsDataStore.photoQualityProfile) { enabled, speed, burst, mode, quality ->
+                Triple(SnapshotPolicy.enabled(enabled, burst) && mode == CaptureMode.PHOTO,
+                    speed, burst && mode == CaptureMode.PHOTO) to (quality == PhotoQualityProfile.SMART)
+            }.combine(_isCapturing) { settings, capturing -> settings to capturing }
+                .collectLatest { (configuration, capturing) ->
+                    if (!capturing) {
+                        val (settings, smart) = configuration
+                        val (enabled, speed, burst) = settings
+                        cameraManager.configureSnapshot(enabled, speed, burst, smart)
+                    }
+                }
         }
         loadInitialData()
         recoverPendingVideos()
@@ -814,6 +833,11 @@ class CameraViewModel(
         appContainer.watermarkTemplateMutations.width(id, ratio)
     }
 
+    fun toggleAddressPart(index: Int) {
+        val templateId = uiState.value.activeTemplate?.id ?: return
+        viewModelScope.launch { appContainer.settingsDataStore.toggleAddressPart(templateId, index) }
+    }
+
     fun updateTemplateOpacity(opacity: Float) {
         val id = _activeTemplate.value?.id ?: return
         appContainer.watermarkTemplateMutations.opacity(id, opacity)
@@ -967,7 +991,7 @@ class CameraViewModel(
                 if (event is VideoRecordEvent.Finalize) {
                     _isRecordingVideo.value = false
                     recordingTimerJob?.cancel()
-                    if (mayRetainRecordedFrames(event.error) && session.tempFile.length() > 0L) {
+                    if (session.tempFile.length() > 0L && event.error != VideoRecordEvent.Finalize.ERROR_NO_VALID_DATA) {
                         _isCapturing.value = true
                         viewModelScope.launch {
                             var background = false
@@ -1155,8 +1179,10 @@ class CameraViewModel(
                 }
                 check(reserved) { "此工程已锁定或正在拍摄，请解锁或切换工程" }
                 val quick = SnapshotPolicy.enabled(appContainer.settingsDataStore.snapshotEnabled.first(), burst)
-                cameraManager.configureSnapshot(quick, appContainer.settingsDataStore.snapshotShutterSpeed.first())
-                val profile = SnapshotPolicy.profile(quick, appContainer.settingsDataStore.photoQualityProfile.first())
+                val quality = appContainer.settingsDataStore.photoQualityProfile.first()
+                cameraManager.configureSnapshot(quick, appContainer.settingsDataStore.snapshotShutterSpeed.first(), burst,
+                    quality == PhotoQualityProfile.SMART)
+                val profile = SnapshotPolicy.profile(burst, quality, cameraManager.smartQualityNeedsSmallerFrame() || orientationManager.recentlyMoving())
                 val gallery = appContainer.settingsDataStore.saveToSystemGallery.first()
                 val original = gallery && appContainer.settingsDataStore.saveOriginalToSystemGallery.first() &&
                     appContainer.mediaStoreManager.canSaveToSystemGallery()
