@@ -1,9 +1,8 @@
 import java.util.Properties
-import org.gradle.api.tasks.Copy
+import org.gradle.api.DefaultTask
 
 plugins {
     alias(libs.plugins.android.application)
-    alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.ksp)
 }
@@ -27,14 +26,14 @@ val hasReleaseSigning = releaseSigningError == null
 
 android {
     namespace = "com.sitecam.app"
-    compileSdk = 36
+    compileSdk { version = release(37) { minorApiLevel = 1 } }
 
     defaultConfig {
         applicationId = "com.sitecam.app"
         minSdk = 26
-        targetSdk = 36
-        versionCode = 28
-        versionName = "0.5.0"
+        targetSdk = 37
+        versionCode = 29
+        versionName = "0.5.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -79,14 +78,6 @@ android {
         buildConfig = true
     }
 
-    // Help is read offline from the repository's single guide source. The
-    // generated asset keeps the in-app guide in sync without a second copy.
-    sourceSets {
-        getByName("main") {
-            assets.srcDir(layout.buildDirectory.dir("generated/sitecam-assets"))
-        }
-    }
-
     packaging {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
@@ -94,14 +85,27 @@ android {
     }
 }
 
-val syncUserGuideAsset = tasks.register<Copy>("syncUserGuideAsset") {
-    from(rootProject.file("docs/USER_GUIDE.md"))
-    into(layout.buildDirectory.dir("generated/sitecam-assets/docs"))
-    rename { "USER_GUIDE.md" }
+abstract class GenerateUserGuide : DefaultTask() {
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val guide: RegularFileProperty
+
+    @get:OutputDirectory
+    abstract val outputDir: DirectoryProperty
+
+    @TaskAction
+    fun generate() {
+        val output = outputDir.file("docs/USER_GUIDE.md").get().asFile
+        output.parentFile.mkdirs()
+        guide.get().asFile.copyTo(output, overwrite = true)
+    }
 }
 
-tasks.named("preBuild") {
-    dependsOn(syncUserGuideAsset)
+androidComponents.onVariants { variant ->
+    val generateGuide = tasks.register<GenerateUserGuide>("generate${variant.name.replaceFirstChar { it.uppercase() }}UserGuide") {
+        guide.set(rootProject.layout.projectDirectory.file("docs/USER_GUIDE.md"))
+    }
+    variant.sources.assets?.addGeneratedSourceDirectory(generateGuide, GenerateUserGuide::outputDir)
 }
 
 // Keep debug builds usable for development, but never silently emit an
@@ -122,7 +126,7 @@ kotlin {
 }
 
 dependencies {
-    implementation("androidx.window:window:1.5.1")
+    implementation(libs.androidx.window)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
@@ -160,7 +164,7 @@ dependencies {
 
     // Coil Image Loading
     implementation(libs.coil.compose)
-    implementation("io.coil-kt:coil-svg:2.7.0")
+    implementation(libs.coil.svg)
 
     // EXIF & Location
     implementation(libs.androidx.exifinterface)

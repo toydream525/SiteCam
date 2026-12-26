@@ -1,4 +1,5 @@
 package com.sitecam.app.feature.watermark
+import androidx.core.graphics.withTranslation
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
@@ -23,11 +24,10 @@ fun WatermarkVisualPreview(data: WatermarkData, modifier: Modifier = Modifier) {
             val x = if(data.position.endsWith("RIGHT")) size.width - inset - bounds.width() * scale else inset
             val y = if(data.position.startsWith("TOP")) inset else size.height - inset - bounds.height() * scale
             val canvas = drawContext.canvas.nativeCanvas
-            canvas.save()
-            canvas.translate(x - bounds.left * scale, y - bounds.top * scale)
-            canvas.scale(scale, scale)
-            WatermarkCanvasPainter.draw(canvas, layout)
-            canvas.restore()
+            canvas.withTranslation(x - bounds.left * scale, y - bounds.top * scale) {
+                scale(scale, scale)
+                WatermarkCanvasPainter.draw(this, layout)
+            }
         }
     }
 }

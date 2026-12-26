@@ -1,4 +1,5 @@
 package com.sitecam.app.core.media
+import androidx.core.graphics.scale
 
 import android.graphics.Bitmap
 
@@ -7,6 +8,6 @@ object PhotoCompression {
     fun resize(bitmap: Bitmap, profile: PhotoQualityProfile): Bitmap {
         val (width, height) = profile.targetSize(bitmap.width, bitmap.height)
         return if (width == bitmap.width && height == bitmap.height) bitmap
-        else Bitmap.createScaledBitmap(bitmap, width, height, true)
+        else bitmap.scale(width, height, true)
     }
 }

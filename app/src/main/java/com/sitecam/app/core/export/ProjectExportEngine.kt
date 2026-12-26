@@ -1,5 +1,7 @@
 package com.sitecam.app.core.export
 
+import androidx.core.net.toUri
+
 import android.content.Context
 import android.content.ContentValues
 import android.content.Intent
@@ -230,7 +232,7 @@ class ProjectExportEngine(
                     val file = File(dir, "$folder/${item.id}_${NamingEngine.sanitizeFileName(item.fileName)}")
                     var dimensions: Pair<Int, Int>? = null
                     val copied = runCatching {
-                        dimensions = copySource(Uri.parse(item.contentUri), file,
+                        dimensions = copySource(item.contentUri.toUri(), file,
                             if(item.mediaType == "PHOTO") options.photoProfile else null,
                             onExifFailure = { failures += "${item.fileName}: 拍摄信息未保留（${it.message}）" })
                     }.onFailure { failures += "${item.fileName}: ${it.message}"; file.delete() }.isSuccess
@@ -238,7 +240,7 @@ class ProjectExportEngine(
                     var annotationPath = ""
                     database.issueDao().getAnnotationByMediaId(item.id)?.let { annotation ->
                         val annotated = File(dir, "Annotations/${item.id}_${annotatedName(item)}")
-                        if(runCatching { copySource(Uri.parse(annotation.annotatedContentUri), annotated, options.photoProfile) }.isSuccess) {
+                        if(runCatching { copySource(annotation.annotatedContentUri.toUri(), annotated, options.photoProfile) }.isSuccess) {
                             result.annotations++; annotationPath = annotated.relativeTo(dir).invariantSeparatorsPath
                         } else { result.missingAnnotations++; failures += "标注 ${item.fileName}"; annotated.delete() }
                     }
@@ -462,7 +464,7 @@ class ProjectExportEngine(
                 Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
                 Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
         )
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && initialUri != null) {
+        if (initialUri != null) {
             putExtra(DocumentsContract.EXTRA_INITIAL_URI, initialUri)
         }
     }

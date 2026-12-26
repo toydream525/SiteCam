@@ -14,6 +14,60 @@ import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
 class WatermarkSnapshotCodecTest {
+    @Test fun consecutiveTimeTogglesUseLatestValue() {
+        var presentation = com.sitecam.app.core.watermark.model.WatermarkPresentation()
+        for (bit in listOf(1, 2, 1, 4, 8, 2)) {
+            presentation = com.sitecam.app.core.watermark.model.WatermarkPresentation.decode(
+                presentation.toggleTimePart(bit).encode())
+        }
+        assertEquals(3, presentation.timeMask)
+    }
+
+    @Test fun allCaptureTimeCombinationsAndLegacyMasks() {
+        for (text in listOf("2026-12-26T22:38:07", "2026/12/26 22:38:07")) {
+            val data = WatermarkData(timeMask = 15, systemValueOverrides = mapOf(BuiltInWatermarkFieldKeys.DATE_TIME to text))
+            assertEquals(text, data.builtInValue(BuiltInWatermarkFieldKeys.DATE_TIME))
+        }
+        val expected = listOf(null, "2026", "12.26", "2026.12.26",
+            "22:38", "2026 22:38", "12.26 22:38", "2026.12.26 22:38",
+            "07秒", "2026 07秒", "12.26 07秒", "2026.12.26 07秒",
+            "22:38:07", "2026 22:38:07", "12.26 22:38:07", "2026.12.26 22:38:07")
+        val key = BuiltInWatermarkFieldKeys.DATE_TIME
+        expected.forEachIndexed { mask, value ->
+            val data = WatermarkData(timeMask = mask, systemValueOverrides = mapOf(key to "2026.12.26 22:38:07"))
+            assertEquals("mask $mask", value, data.builtInValue(key))
+            assertEquals(mask, requireNotNull(WatermarkSnapshotCodec.decode(WatermarkSnapshotCodec.encode(data))).timeMask)
+        }
+        assertEquals(3, requireNotNull(WatermarkSnapshotCodec.decode("""{"dateOnly":true}""")).timeMask)
+        assertEquals(15, requireNotNull(WatermarkSnapshotCodec.decode("""{}""")).timeMask)
+    }
+
+    @Test fun dateOnlyFormatsStandardOverridesWithoutChangingStoredValues() {
+        val key = BuiltInWatermarkFieldKeys.DATE_TIME
+        val original = "2026.12.26 22:38:43"
+        val data = WatermarkData(captureTimestamp = 123456789L, timeMask = 3,
+            systemValueOverrides = mapOf(key to original))
+        assertEquals("2026.12.26", data.builtInValue(key))
+        assertEquals(original, data.copy(timeMask = 15).builtInValue(key))
+        assertEquals(original, data.systemValueOverrides[key])
+        assertEquals(123456789L, data.captureTimestamp)
+        assertEquals("现场复核时间", data.copy(systemValueOverrides = mapOf(key to "现场复核时间")).builtInValue(key))
+    }
+
+    @Test fun presentationIsFrozenAndOldSnapshotsKeepDefaults() {
+        val data = WatermarkData(styleType = "INFO_BOARD", styleTitles = mapOf("INFO_BOARD" to "", "INSPECTION" to "巡检 A"),
+            timeMask = 3, captureTimestamp = 1700000000000L, captureTimeZoneId = "Asia/Shanghai")
+        val restored = requireNotNull(WatermarkSnapshotCodec.decode(WatermarkSnapshotCodec.encode(data)))
+        assertEquals(data.styleTitles, restored.styleTitles)
+        assertEquals(3, restored.timeMask)
+        assertEquals("2023.11.15", restored.builtInValue(BuiltInWatermarkFieldKeys.DATE_TIME))
+        assertEquals("手动时间", restored.copy(systemValueOverrides = mapOf(BuiltInWatermarkFieldKeys.DATE_TIME to "手动时间"))
+            .builtInValue(BuiltInWatermarkFieldKeys.DATE_TIME))
+        val old = requireNotNull(WatermarkSnapshotCodec.decode("""{"version":4}"""))
+        assertEquals(emptyMap<String, String>(), old.styleTitles)
+        assertEquals(15, old.timeMask)
+    }
+
     @Test fun weatherIsFrozenInTheCaptureSnapshotAndOldPhotosHaveNoInventedWeather() {
         val data = WatermarkData(weatherText = "多云 18℃")
         val restored = WatermarkSnapshotCodec.decode(WatermarkSnapshotCodec.encode(data))!!

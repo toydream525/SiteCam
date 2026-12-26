@@ -56,11 +56,13 @@ class WatermarkEditorViewModel(
             template?.let { appContainer.database.watermarkDao().getFieldsForTemplate(it.id) }
                 ?: flowOf(emptyList())
         },
-        _template.flatMapLatest { appContainer.settingsDataStore.addressParts(it?.id ?: templateId) }
-    ) { template, fields, addressParts ->
+        _template.flatMapLatest { appContainer.settingsDataStore.addressParts(it?.id ?: templateId) },
+        _template.flatMapLatest { appContainer.settingsDataStore.presentation(it?.id ?: templateId) }
+    ) { template, fields, addressParts, presentation ->
         val resolvedFields = resolveWatermarkFields(fields)
 
         val previewData = WatermarkData(
+            styleTitles = presentation.titles, timeMask = presentation.timeMask,
             projectName = "长春配电改造工程",
             categoryName = "电力工程",
             addressText = com.sitecam.app.core.location.AddressParts("吉林省", "长春市", "朝阳区", "施工现场").select(addressParts),
@@ -96,6 +98,16 @@ class WatermarkEditorViewModel(
 
     init {
         loadTemplate()
+    }
+
+    fun toggleTimePart(bit: Int) {
+        val id = _template.value?.id ?: return
+        viewModelScope.launch { appContainer.settingsDataStore.toggleTimePart(id, bit) }
+    }
+
+    fun updatePresentation(style: String?, title: String?) {
+        val id = _template.value?.id ?: return
+        viewModelScope.launch { appContainer.settingsDataStore.updatePresentation(id, style, title) }
     }
 
     fun toggleAddressPart(index: Int) {

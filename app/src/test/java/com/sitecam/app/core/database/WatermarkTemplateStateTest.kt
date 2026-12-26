@@ -162,6 +162,7 @@ class WatermarkTemplateStateTest {
             val changes = WatermarkTemplateMutations(dao, writerScope)
             val container = mockk<AppContainer>()
             val addressSettings = mockk<com.sitecam.app.core.preferences.AppSettingsDataStore>()
+            every { addressSettings.presentation(any()) } returns MutableStateFlow(com.sitecam.app.core.watermark.model.WatermarkPresentation())
             every { addressSettings.addressParts(any()) } returns MutableStateFlow(15)
             every { container.settingsDataStore } returns addressSettings
             every { container.database } returns database
@@ -199,6 +200,7 @@ class WatermarkTemplateStateTest {
             val changes = WatermarkTemplateMutations(dao, writerScope)
             val container = mockk<AppContainer>()
             val addressSettings = mockk<com.sitecam.app.core.preferences.AppSettingsDataStore>()
+            every { addressSettings.presentation(any()) } returns MutableStateFlow(com.sitecam.app.core.watermark.model.WatermarkPresentation())
             every { addressSettings.addressParts(any()) } returns MutableStateFlow(15)
             every { container.settingsDataStore } returns addressSettings
             every { container.database } returns database
@@ -257,6 +259,7 @@ class WatermarkTemplateStateTest {
             val other = dao.getFieldsForTemplateSync(otherId)
             val container = mockk<AppContainer>()
             val addressSettings = mockk<com.sitecam.app.core.preferences.AppSettingsDataStore>()
+            every { addressSettings.presentation(any()) } returns MutableStateFlow(com.sitecam.app.core.watermark.model.WatermarkPresentation())
             every { addressSettings.addressParts(any()) } returns MutableStateFlow(15)
             every { container.settingsDataStore } returns addressSettings
             every { container.database } returns database
@@ -314,6 +317,7 @@ class WatermarkTemplateStateTest {
             val changes = WatermarkTemplateMutations(delayedDao, writerScope)
             val container = mockk<AppContainer>()
             val addressSettings = mockk<com.sitecam.app.core.preferences.AppSettingsDataStore>()
+            every { addressSettings.presentation(any()) } returns MutableStateFlow(com.sitecam.app.core.watermark.model.WatermarkPresentation())
             every { addressSettings.addressParts(any()) } returns MutableStateFlow(15)
             every { container.settingsDataStore } returns addressSettings
             every { container.database } returns database
@@ -436,6 +440,7 @@ class WatermarkTemplateStateTest {
             dao.updateFieldValue(address.id, "手写完整地址")
             val values = mutableMapOf(firstId to MutableStateFlow(15), secondId to MutableStateFlow(15))
             val settings = mockk<com.sitecam.app.core.preferences.AppSettingsDataStore>()
+            every { settings.presentation(any()) } returns MutableStateFlow(com.sitecam.app.core.watermark.model.WatermarkPresentation())
             every { settings.addressParts(any()) } answers { values.getOrPut(firstArg()) { MutableStateFlow(15) } }
             coEvery { settings.toggleAddressPart(any(), any()) } coAnswers {
                 val value = values.getValue(firstArg())

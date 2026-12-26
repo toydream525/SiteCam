@@ -58,6 +58,30 @@ export class CaptureOrientationChecks {
         }catch(e){result.message=(e as Error).message;}
         results.push(result);
       }
+      for(const ratio of [3/4,1])for(const mirror of [false,true]){
+        const result=new CaptureOrientationResult();result.code=6;result.mirror=mirror;
+        const input=folder+'/crop_'+ratio+'_'+mirror+'.jpg';
+        try{
+          await CaptureOrientationChecks.fixture(service,input,6);
+          const handle=await fs.open(input,fs.OpenMode.READ_ONLY),buffer=new ArrayBuffer((await fs.stat(input)).size);
+          try{if(await fs.read(handle.fd,buffer)!==buffer.byteLength)throw new Error('Fixture read incomplete');}finally{await fs.close(handle);}
+          const snapshot=new Snapshot();snapshot.timestamp=epoch;snapshot.captureRatio=ratio;snapshot.mirrorPreview=mirror;
+          const originalPath=folder+'/crop_'+ratio+'_'+mirror+'_original.jpg';
+          const output=await service.capture(buffer,snapshot,3,0,originalPath);result.output=output.item.path;
+          const edited=await CaptureOrientationChecks.read(output.item.path),original=await CaptureOrientationChecks.read(originalPath);
+          result.width=edited.width;result.height=edited.height;
+          if(edited.width!==Math.floor(240*ratio)||edited.height!==240||original.width!==edited.width||original.height!==edited.height)
+            throw new Error('Unexpected cropped dimensions');
+          for(const path of [output.item.path,originalPath]){
+            const source=image.createImageSource(path);
+            try{const exif=await source.getImageProperty(image.PropertyKey.ORIENTATION);
+              if(exif!=='1'&&exif.toLowerCase()!=='top-left')throw new Error('Output EXIF is not upright: '+exif);
+            }finally{await source.release();}
+          }
+          result.pass=true;
+        }catch(e){result.message=(e as Error).message;}
+        results.push(result);
+      }
     }finally{await fs.rmdir(folder);}
     return results;
   }

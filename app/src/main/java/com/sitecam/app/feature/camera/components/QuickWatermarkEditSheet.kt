@@ -87,6 +87,8 @@ fun QuickWatermarkEditSheet(
     previewData: WatermarkData,
     addressParts: Int,
     onAddressPartToggle: (Int) -> Unit,
+    onPresentationChange: (String?, String?) -> Unit,
+    onTimePartToggle: (Int) -> Unit,
     onDismissRequest: () -> Unit,
     onFieldValueChange: (fieldId: Long, newValue: String) -> Unit,
     onFieldToggle: (fieldId: Long, enabled: Boolean) -> Unit,
@@ -130,6 +132,7 @@ fun QuickWatermarkEditSheet(
             LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false), state = fieldListState, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 item { WatermarkStyleEntry(currentStyle.name, { showStylePicker = true }, dark = true) }
                 if(tab == "内容") {
+                    item { com.sitecam.app.feature.watermark.PresentationControls(previewData, activeTemplate?.id, onPresentationChange) }
                     item {
                         val projectField = fields.firstOrNull { it.fieldKey == BuiltInWatermarkFieldKeys.PROJECT_NAME }
                         TextButton(onClick = {
@@ -155,6 +158,9 @@ fun QuickWatermarkEditSheet(
                                 modifier = Modifier.fillMaxWidth().then(if (field.fieldKey == BuiltInWatermarkFieldKeys.PROJECT_NAME) Modifier.focusRequester(projectFocus) else Modifier).onFocusChanged { if(it.isFocused) focusedFieldId = field.id }, colors = OutlinedTextFieldDefaults.colors(focusedTextColor = TextPrimaryDark, unfocusedTextColor = TextPrimaryDark))
                             if (field.fieldKey == BuiltInWatermarkFieldKeys.ADDRESS) {
                                 com.sitecam.app.feature.watermark.AddressPartChoices(addressParts, onAddressPartToggle)
+                            }
+                            if (field.fieldKey == BuiltInWatermarkFieldKeys.DATE_TIME) {
+                                com.sitecam.app.feature.watermark.CaptureTimeChoices(previewData.timeMask, onTimePartToggle)
                             }
                         }
                     }

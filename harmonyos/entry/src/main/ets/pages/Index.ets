@@ -1,3 +1,4 @@
+import { photoSceneRatio } from '../core/PhotoOrientation';
 import { TextMarkDialog } from './components/TextMarkDialog';
 import { canonicalRecipe, loadEditableRecipe, textStepAt, textStepBounds, moveTextStep, TextBounds, parseImportTimeField } from '../core/ImageProcessor';
 import { FoldCoverControls } from './components/FoldCoverControls';
@@ -13,7 +14,7 @@ import { deviceInfo } from '@kit.BasicServicesKit';
 import { pasteboard } from '@kit.BasicServicesKit';
 import { bundleManager } from '@kit.AbilityKit';
 import { store } from '../core/Store';
-import { Project, MediaItem, Settings, Snapshot, Watermark, WatermarkTemplate, Field, Style, Annotation, Issue, STYLES, QUALITY_NAMES, captureSnapshot, isCaptureFreshFix, resetWatermarkFields, dateText, watermarkTimeText } from '../core/Models';
+import { Project, MediaItem, Settings, Snapshot, Watermark, WatermarkTemplate, Field, Style, Annotation, Issue, STYLES, QUALITY_NAMES, captureSnapshot, timeMask, setStyleTitle, isCaptureFreshFix, resetWatermarkFields, dateText, watermarkTimeText } from '../core/Models';
 import { CameraService } from '../core/CameraService';
 import { ShutterSoundService } from '../core/ShutterSoundService';
 import { flashModeLabel } from '../core/FlashMode';
@@ -171,6 +172,7 @@ struct Index {
   @State projectSwitchOpen: boolean=false;
   @State projectSwitchingId: number=0;
   @State projectSwitchItems: Project[]=[];
+  private photoFrameSequence:number=0;
   @State projectUndoMessage: string='';
   @State projectUndoId: number=0;
   @State projectUndoKind: string='';
@@ -349,7 +351,7 @@ struct Index {
     const back=this.page==='detail'||this.page==='move'?'gallery':this.page==='editor'?'detail':this.page==='watermark'?this.styleReturn:this.page==='help'?'settings':this.pageOrigin||'camera';
     this.task(async()=>{if(this.page==='watermark')await this.persistWatermarkBeforeLeave();await this.navigate(back,'backward');});return true;
   }
-  private async refresh(): Promise<void> {this.projects=await store.projects();this.items=await store.media();this.templates=await store.templates();this.projectCategories=(await store.categories()).map(c=>c.name);if(this.settings.currentProject&&!this.projects.some((p:Project)=>p.id===this.settings.currentProject)){this.settings.currentProject=0;this.settings.projectSelectionCleared=true;await this.persist();}const activeDetailId=this.detail.id;if(activeDetailId){const latest=this.items.find((m:MediaItem)=>m.id===activeDetailId);if(latest)this.detail=JSON.parse(JSON.stringify(latest)) as MediaItem;else{this.detail=new MediaItem();if(this.page==='detail'&&!this.deletingDetail){await this.navigate('gallery','backward');this.galleryStack.clear();}}}}
+  private async refresh(): Promise<void> {this.projects=await store.projects();if(this.projectSwitchOpen)this.projectSwitchItems=this.projectQuickRows();this.items=await store.media();this.templates=await store.templates();this.projectCategories=(await store.categories()).map(c=>c.name);if(this.settings.currentProject&&!this.projects.some((p:Project)=>p.id===this.settings.currentProject)){this.settings.currentProject=0;this.settings.projectSelectionCleared=true;await this.persist();}const activeDetailId=this.detail.id;if(activeDetailId){const latest=this.items.find((m:MediaItem)=>m.id===activeDetailId);if(latest)this.detail=JSON.parse(JSON.stringify(latest)) as MediaItem;else{this.detail=new MediaItem();if(this.page==='detail'&&!this.deletingDetail){await this.navigate('gallery','backward');this.galleryStack.clear();}}}}
   private async task(action: ()=>Promise<void>): Promise<void> {if(this.busy)return;this.busy=true;try{await action();}catch(e){console.error('SITECAM_ACTION '+(e as Error).stack);this.notify((e as Error).message||'操作未完成');}finally{this.busy=false;}}
   private async dialogTask(action:()=>Promise<void>):Promise<void>{if(this.busy)throw new Error('当前操作尚未完成，请稍后重试');this.busy=true;try{await action();}finally{this.busy=false;}}
   private saveSetting(change:(next:Settings)=>void):void {const operation=this.settingsQueue.catch(()=>{}).then(async():Promise<void>=>{const next=JSON.parse(JSON.stringify(this.settings)) as Settings;change(next);await this.persistSettingsSnapshot(next);this.settings=next;});this.settingsQueue=operation.catch((e:Error)=>{this.settings=JSON.parse(JSON.stringify(store.settings)) as Settings;this.notify(e.message||'设置保存失败，请重试');});}
@@ -431,11 +433,16 @@ struct Index {
     this.settingsQueue=operation.catch(()=>{});
     await operation;
   }
+  private refreshProjectSnapshot():void {
+    if(!this.captureInFlight&&!this.recording&&!this.videoStarting&&this.current().id)
+      this.snapshot=captureSnapshot(this.current(),this.settings,this.location.snapshotFixForWatermark());
+  }
   private async selectProject(p: Project): Promise<void> {
     const live=(await store.projects('UPDATED',false,'ALL')).find((value:Project)=>value.id===p.id);
     if(!live)throw new Error('目标工程已删除，请刷新列表');
     await this.rememberCameraProject(live.id,true);
     await this.refresh();
+    this.refreshProjectSnapshot();
     this.syncLocationUi();
     this.projectSwitchOpen=false;
     await this.navigate('camera');
@@ -780,12 +787,16 @@ struct Index {
         // Read the direction per frame. The window already shows the selected
         // direction, so capture must not rotate the window and rebuild the
         // preview surface before the next shot.
-        const degrees=this.effectiveDegrees();
-        const s=captureSnapshot(p,this.settings,this.location.snapshotFixForWatermark());s.captureRatio=degrees%180===0?3/4:4/3;s.mirrorPreview=this.camera!.previewIsMirrored();this.snapshot=s;
+        const degrees=this.effectiveDegrees(),auto=this.settings.orientation==='AUTO';
+        const frameDecision=this.camera!.photoFrameDecision(degrees,photoDeviceDegrees(degrees),auto);
+        const scene=frameDecision.scene,rotation=frameDecision.rotation;
+        const frame=++this.photoFrameSequence;
+        const s=captureSnapshot(p,this.settings,this.location.snapshotFixForWatermark());s.captureRatio=photoSceneRatio(scene);s.autoPhotoRatio=auto;s.mirrorPreview=this.camera!.previewIsMirrored();this.snapshot=s;
+        console.info(`SITECAM_FRAME id=${frame} mode=${this.settings.orientation} display=${degrees} scene=${scene} rotation=${rotation} mirror=${s.mirrorPreview} ratio=${s.captureRatio}`);
         this.animateShutter(true);
         const soundEnabled=this.settings.shutterSoundEnabled;
         const captureStarted=Date.now();
-        const bytes=await this.camera!.shoot(this.camera!.photoRotation(photoDeviceDegrees(degrees)),()=>{if(soundEnabled&&this.foreground&&this.page==='camera'&&this.lifecycleToken===soundToken)void this.shutterSound.play(this.context);});
+        const bytes=await this.camera!.shoot(rotation,()=>{if(soundEnabled&&this.foreground&&this.page==='camera'&&this.lifecycleToken===soundToken)void this.shutterSound.play(this.context);});
         console.info('SITECAM_CAPTURE_MS '+(Date.now()-captureStarted));
         // Encoding, watermarking and storage continue after the shutter is
         // free. At most three frames may wait, so memory stays bounded.
@@ -1004,6 +1015,7 @@ struct Index {
   }
 
   private editProject(p:Project,useForCapture:boolean=false):void {
+    if(p.id)p=this.projects.find((v:Project)=>v.id===p.id)||p;
     const creating=!p.id;
     this.draft=JSON.parse(JSON.stringify(p)) as Project;
     this.editorDialog=new CustomDialogController({customStyle:true,autoCancel:false,builder:ProjectEditorDialog({
@@ -1018,10 +1030,12 @@ struct Index {
     this.draft.name=this.draft.name.trim();
     await store.putProject(this.draft);
     await this.refresh();
-    if(this.draft.id===this.settings.currentProject&&!this.captureInFlight&&!this.recording&&!this.videoStarting)
-      this.snapshot=captureSnapshot(this.current(),this.settings,this.location.snapshotFixForWatermark());
-    if(creating&&useForCapture){await this.selectProject(this.draft);return;}
-    if(creating)await this.rememberCameraProject(this.draft.id,!this.current().id);
+    const saved=this.projects.find((p:Project)=>p.id===this.draft.id);
+    if(!saved)throw new Error('工程保存后无法读取');
+    this.draft=JSON.parse(JSON.stringify(saved)) as Project;
+    if(creating&&useForCapture){await this.selectProject(saved);return;}
+    if(saved.id===this.settings.currentProject)this.refreshProjectSnapshot();
+    if(creating){await this.rememberCameraProject(this.draft.id,!this.current().id);this.refreshProjectSnapshot();}
     this.selectedProjectId=this.draft.id;
     if(this.page==='projectEdit')await this.navigate('projects','backward');
   }
@@ -1473,7 +1487,7 @@ Button('保存工程').width('100%').backgroundColor('#FFCA55').fontColor('#3525
       this.projectSwitchOverlay();
       if(this.quickSheet) {
         Rect().width('100%').height('100%').fill('#99000000').onClick(()=>{void this.closeQuickWatermark();});
-        QuickWatermarkPanel({addressOptions:this.styleDraft,onAddressOption:(i:number)=>{this.toggleAddressOption(i);this.persistQuickWatermark();},pickerVisible:$quickPicker,addVisible:$quickAdd,panelWidth:Math.min(640,this.sheetPane().width),snapshot:this.snapshot,fields:this.styleDraft.fields,selectedStyle:this.styleDraft.style,fontScale:this.styleDraft.fontScale,widthRatio:this.styleDraft.widthRatio,wmOpacity:this.styleDraft.opacity,wmPosition:this.styleDraft.position,
+        QuickWatermarkPanel({addressOptions:this.styleDraft,onTitle:(v:string|undefined)=>{this.updateWatermark((d:Watermark)=>setStyleTitle(d,d.style,v));this.persistQuickWatermark();},onTimeToggle:(bit:number)=>{this.updateWatermark((d:Watermark)=>d.timeMask=timeMask(d)^bit);this.persistQuickWatermark();},onAddressOption:(i:number)=>{this.toggleAddressOption(i);this.persistQuickWatermark();},pickerVisible:$quickPicker,addVisible:$quickAdd,panelWidth:Math.min(640,this.sheetPane().width),snapshot:this.snapshot,fields:this.styleDraft.fields,selectedStyle:this.styleDraft.style,fontScale:this.styleDraft.fontScale,widthRatio:this.styleDraft.widthRatio,wmOpacity:this.styleDraft.opacity,wmPosition:this.styleDraft.position,
           onDismiss:()=>{void this.closeQuickWatermark();},onFieldChange:(i:number,v:string)=>{this.updateField(i,'value',v);this.persistQuickWatermark();},onFieldToggle:(i:number,v:boolean)=>{this.updateField(i,'enabled','',v);this.persistQuickWatermark();},onStyle:(v:string)=>{this.styleDraft.style=v;this.persistQuickWatermark();},onScale:(v:number)=>{this.styleDraft.fontScale=v;this.persistQuickWatermark();},onWidth:(v:number)=>{this.styleDraft.widthRatio=v;this.persistQuickWatermark();},onOpacity:(v:number)=>{this.styleDraft.opacity=v;this.persistQuickWatermark();},onPosition:(v:string)=>{this.styleDraft.position=v;this.persistQuickWatermark();},onAddField:(label:string)=>this.updateWatermark((draft:Watermark)=>draft.fields=draft.fields.concat(new Field('custom_'+Date.now(),label,''))),onAddFieldValue:(label:string,value:string)=>{this.updateWatermark((draft:Watermark)=>draft.fields=draft.fields.concat(new Field('custom_'+Date.now(),label,value)));this.persistQuickWatermark();}})
           .width(Math.min(640,this.sheetPane().width)).height(this.sheetPane().height)
           .position({x:this.sheetPane().x+(this.sheetPane().width-Math.min(640,this.sheetPane().width))/2,y:this.sheetPane().y});
@@ -1510,9 +1524,9 @@ Row({space:8}){ForEach(['#F44336','#FFB300','#FFC107','#4CAF50','#FFFFFF'],(colo
 this.editorToolsScroll();
 }.layoutWeight(1).width('100%');}.width('100%').height('100%');}
   @Builder
-  watermarkPanelPage() {WatermarkCustomizationPanel({addressOptions:this.styleDraft,onAddressOption:(i:number)=>this.toggleAddressOption(i),pickerVisible:$watermarkPicker,editorVisible:$watermarkEditor,snapshot:this.snapshot,fields:this.styleDraft.fields,fontId:this.styleDraft.fontId||'',textColor:this.styleDraft.textColor||'',fonts:this.fontChoices,onFont:(value:string)=>this.updateWatermark((draft:Watermark)=>draft.fontId=value),onColor:(value:string)=>this.updateWatermark((draft:Watermark)=>draft.textColor=value),onImport:()=>this.importFont(),onMessage:(message:string)=>this.notify(message),selectedStyle:this.styleDraft.style,fontScale:this.styleDraft.fontScale,widthRatio:this.styleDraft.widthRatio,wmOpacity:this.styleDraft.opacity,wmPosition:this.styleDraft.position,onReset:()=>{this.styleDraft=resetWatermarkFields(this.styleDraft);},onBack:()=>this.task(async()=>{await this.persistWatermarkBeforeLeave();await this.navigate(this.styleReturn,'modal');}),onFontScale:(v:number)=>this.styleDraft.fontScale=v,onWidthRatio:(v:number)=>this.updateWatermark((draft:Watermark)=>draft.widthRatio=v),onOpacity:(v:number)=>this.styleDraft.opacity=v,onPosition:(v:string)=>this.styleDraft.position=v,onStyle:(v:string)=>this.styleDraft.style=v,onFieldChange:(i:number,v:string)=>this.updateField(i,'value',v),onFieldLabelChange:(i:number,v:string)=>this.updateField(i,'label',v),onFieldToggle:(i:number,v:boolean)=>this.updateField(i,'enabled','',v),onMove:(i:number,d:number)=>{const a=this.styleDraft.fields.slice();const j=i+d;if(j>=0&&j<a.length){const t=a[i];a[i]=a[j];a[j]=t;this.updateWatermark((draft:Watermark)=>draft.fields=a);}},onDelete:(i:number)=>{this.updateWatermark((draft:Watermark)=>draft.fields=draft.fields.filter((f:Field,index:number)=>index!==i));},onAddField:(label:string,value:string)=>{this.updateWatermark((draft:Watermark)=>draft.fields=draft.fields.concat(new Field('custom_'+Date.now(),label,value)));}});}
+  watermarkPanelPage() {WatermarkCustomizationPanel({addressOptions:this.styleDraft,onTitle:(v:string|undefined)=>{this.updateWatermark((d:Watermark)=>setStyleTitle(d,d.style,v));},onTimeToggle:(bit:number)=>{this.updateWatermark((d:Watermark)=>d.timeMask=timeMask(d)^bit);},onAddressOption:(i:number)=>this.toggleAddressOption(i),pickerVisible:$watermarkPicker,editorVisible:$watermarkEditor,snapshot:this.snapshot,fields:this.styleDraft.fields,fontId:this.styleDraft.fontId||'',textColor:this.styleDraft.textColor||'',fonts:this.fontChoices,onFont:(value:string)=>this.updateWatermark((draft:Watermark)=>draft.fontId=value),onColor:(value:string)=>this.updateWatermark((draft:Watermark)=>draft.textColor=value),onImport:()=>this.importFont(),onMessage:(message:string)=>this.notify(message),selectedStyle:this.styleDraft.style,fontScale:this.styleDraft.fontScale,widthRatio:this.styleDraft.widthRatio,wmOpacity:this.styleDraft.opacity,wmPosition:this.styleDraft.position,onReset:()=>{this.styleDraft=resetWatermarkFields(this.styleDraft);},onBack:()=>this.task(async()=>{await this.persistWatermarkBeforeLeave();await this.navigate(this.styleReturn,'modal');}),onFontScale:(v:number)=>this.styleDraft.fontScale=v,onWidthRatio:(v:number)=>this.updateWatermark((draft:Watermark)=>draft.widthRatio=v),onOpacity:(v:number)=>this.styleDraft.opacity=v,onPosition:(v:string)=>this.styleDraft.position=v,onStyle:(v:string)=>this.styleDraft.style=v,onFieldChange:(i:number,v:string)=>this.updateField(i,'value',v),onFieldLabelChange:(i:number,v:string)=>this.updateField(i,'label',v),onFieldToggle:(i:number,v:boolean)=>this.updateField(i,'enabled','',v),onMove:(i:number,d:number)=>{const a=this.styleDraft.fields.slice();const j=i+d;if(j>=0&&j<a.length){const t=a[i];a[i]=a[j];a[j]=t;this.updateWatermark((draft:Watermark)=>draft.fields=a);}},onDelete:(i:number)=>{this.updateWatermark((draft:Watermark)=>draft.fields=draft.fields.filter((f:Field,index:number)=>index!==i));},onAddField:(label:string,value:string)=>{this.updateWatermark((draft:Watermark)=>draft.fields=draft.fields.concat(new Field('custom_'+Date.now(),label,value)));}});}
   @Builder
-  importPanelPage() {WatermarkCustomizationPanel({saveAtBottom:true,pickerVisible:$watermarkPicker,editorVisible:$watermarkEditor,previewPath:this.importPreview,pageTitle:'添加水印 · '+this.importSnapshot.project,actionTitle:'保存',submitting:this.importSaving,onSave:()=>this.task(async()=>this.saveImport()),snapshot:this.importSnapshot,fields:this.styleDraft.fields,fontId:this.styleDraft.fontId||'',textColor:this.styleDraft.textColor||'',fonts:this.fontChoices,onFont:(value:string)=>this.updateWatermark((draft:Watermark)=>draft.fontId=value),onColor:(value:string)=>this.updateWatermark((draft:Watermark)=>draft.textColor=value),onImport:()=>this.importFont(),onMessage:(message:string)=>this.notify(message),selectedStyle:this.styleDraft.style,fontScale:this.styleDraft.fontScale,widthRatio:this.styleDraft.widthRatio,wmOpacity:this.styleDraft.opacity,wmPosition:this.styleDraft.position,onReset:()=>{if(this.importSaving)return;this.styleDraft=resetWatermarkFields(this.styleDraft);const time=this.styleDraft.fields.find((f:Field)=>f.key==='time');if(time)time.label=this.importTimeMissing?'导入时间':'拍摄时间';this.queueImportPreview();},onBack:()=>{if(!this.importSaving)this.task(async()=>this.navigate('gallery','backward'));},onFontScale:(v:number)=>this.updateWatermark((d:Watermark)=>d.fontScale=v),onWidthRatio:(v:number)=>this.updateWatermark((draft:Watermark)=>draft.widthRatio=v),onOpacity:(v:number)=>this.updateWatermark((d:Watermark)=>d.opacity=v),onPosition:(v:string)=>this.updateWatermark((d:Watermark)=>d.position=v),onStyle:(v:string)=>this.updateWatermark((d:Watermark)=>d.style=v),onFieldChange:(i:number,v:string)=>this.updateField(i,'value',v),onFieldLabelChange:(i:number,v:string)=>this.updateField(i,'label',v),onFieldToggle:(i:number,v:boolean)=>this.updateField(i,'enabled','',v),onMove:(i:number,d:number)=>{const a=this.styleDraft.fields.slice();const j=i+d;if(j>=0&&j<a.length){const t=a[i];a[i]=a[j];a[j]=t;this.updateWatermark((draft:Watermark)=>draft.fields=a);}},onDelete:(i:number)=>{this.updateWatermark((draft:Watermark)=>draft.fields=draft.fields.filter((f:Field,index:number)=>index!==i));},onAddField:(label:string,value:string)=>{this.updateWatermark((draft:Watermark)=>draft.fields=draft.fields.concat(new Field('custom_'+Date.now(),label,value)));}});}
+  importPanelPage() {WatermarkCustomizationPanel({addressOptions:this.styleDraft,onTitle:(v:string|undefined)=>{this.updateWatermark((d:Watermark)=>setStyleTitle(d,d.style,v));},onTimeToggle:(bit:number)=>{this.updateWatermark((d:Watermark)=>d.timeMask=timeMask(d)^bit);},saveAtBottom:true,pickerVisible:$watermarkPicker,editorVisible:$watermarkEditor,previewPath:this.importPreview,pageTitle:'添加水印 · '+this.importSnapshot.project,actionTitle:'保存',submitting:this.importSaving,onSave:()=>this.task(async()=>this.saveImport()),snapshot:this.importSnapshot,fields:this.styleDraft.fields,fontId:this.styleDraft.fontId||'',textColor:this.styleDraft.textColor||'',fonts:this.fontChoices,onFont:(value:string)=>this.updateWatermark((draft:Watermark)=>draft.fontId=value),onColor:(value:string)=>this.updateWatermark((draft:Watermark)=>draft.textColor=value),onImport:()=>this.importFont(),onMessage:(message:string)=>this.notify(message),selectedStyle:this.styleDraft.style,fontScale:this.styleDraft.fontScale,widthRatio:this.styleDraft.widthRatio,wmOpacity:this.styleDraft.opacity,wmPosition:this.styleDraft.position,onReset:()=>{if(this.importSaving)return;this.styleDraft=resetWatermarkFields(this.styleDraft);const time=this.styleDraft.fields.find((f:Field)=>f.key==='time');if(time)time.label=this.importTimeMissing?'导入时间':'拍摄时间';this.queueImportPreview();},onBack:()=>{if(!this.importSaving)this.task(async()=>this.navigate('gallery','backward'));},onFontScale:(v:number)=>this.updateWatermark((d:Watermark)=>d.fontScale=v),onWidthRatio:(v:number)=>this.updateWatermark((draft:Watermark)=>draft.widthRatio=v),onOpacity:(v:number)=>this.updateWatermark((d:Watermark)=>d.opacity=v),onPosition:(v:string)=>this.updateWatermark((d:Watermark)=>d.position=v),onStyle:(v:string)=>this.updateWatermark((d:Watermark)=>d.style=v),onFieldChange:(i:number,v:string)=>this.updateField(i,'value',v),onFieldLabelChange:(i:number,v:string)=>this.updateField(i,'label',v),onFieldToggle:(i:number,v:boolean)=>this.updateField(i,'enabled','',v),onMove:(i:number,d:number)=>{const a=this.styleDraft.fields.slice();const j=i+d;if(j>=0&&j<a.length){const t=a[i];a[i]=a[j];a[j]=t;this.updateWatermark((draft:Watermark)=>draft.fields=a);}},onDelete:(i:number)=>{this.updateWatermark((draft:Watermark)=>draft.fields=draft.fields.filter((f:Field,index:number)=>index!==i));},onAddField:(label:string,value:string)=>{this.updateWatermark((draft:Watermark)=>draft.fields=draft.fields.concat(new Field('custom_'+Date.now(),label,value)));}});}
   @Builder
   permissionRootPage() {PermissionGuidePageView({management:this.permissionManagement,onPermission:(id:string,needsSettings:boolean)=>this.task(async()=>{const ids:Permissions[]=id==='camera'?['ohos.permission.CAMERA']:id==='microphone'?['ohos.permission.MICROPHONE']:['ohos.permission.APPROXIMATELY_LOCATION','ohos.permission.LOCATION'];this.permissionRequesting=true;try{if(needsSettings)await this.openAppSettings(ids);else await this.permissions(true,ids);}finally{this.permissionRequesting=false;}}),permissions:this.permissionRows(),hasRequested:this.settings.systemPermissionsRequested,requesting:this.permissionRequesting,fontScale:this.fontScale,viewportHeight:this.windowHeight,onBack:()=>this.task(async()=>this.navigate(this.permissionsReturn||'camera','backward')),onRequest:()=>this.task(async()=>{this.permissionRequesting=true;try{await this.permissions(true);}finally{this.permissionRequesting=false;}}),onContinue:()=>this.task(async()=>{this.settings.permissionHandled=true;await this.persist();await this.navigate(this.permissionsReturn||'camera','backward');}),onOpenSettings:()=>this.task(async()=>this.openAppSettings())});}
   @Builder

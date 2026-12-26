@@ -75,7 +75,16 @@ export function usableAltitude(altitude: number, altitudeAccuracy: number | unde
   if (altitude === 0 && !vertical) return null;
   return altitude;
 }
+export function projectRenderKey(p: Project): string {
+  return JSON.stringify([p.id,p.updated,p.name,p.route,p.category,p.address,p.notes,p.locked,p.archived,p.count,p.photoCount,p.videoCount,p.issueCount,p.first,p.last,p.coverMediaId,p.watermarkTemplateId]);
+}
 export class Watermark {
+  titleInfo?: string;
+  titleConstruction?: string;
+  titleInspection?: string;
+  titleAcceptance?: string;
+  dateOnly?: boolean;
+  timeMask?: number;
   fontId:string='';textColor:string='';
   style: string = 'CLASSIC';
   fontScale: number = 1;
@@ -86,6 +95,29 @@ export class Watermark {
   user: string = '';
   addressProvince: boolean = true; addressCity: boolean = true; addressDistrict: boolean = true; addressDetail: boolean = true;
   fields: Field[] = defaultWatermarkFields();
+}
+export function defaultStyleTitle(style:string):string|undefined {
+  if(style==='INFO_BOARD')return '工程施工现场留档记录';
+  if(style==='CONSTRUCTION_TABLE')return '施工记录';
+  if(style==='INSPECTION')return '巡检记录';
+  if(style==='ACCEPTANCE')return '工程验收 · 现场记录';
+  return undefined;
+}
+export function editableStyleTitle(w:Watermark,style:string):string {
+  const d=defaultStyleTitle(style);
+  if(d===undefined)return '';
+  const v=style==='INFO_BOARD'?w.titleInfo:style==='CONSTRUCTION_TABLE'?w.titleConstruction:style==='INSPECTION'?w.titleInspection:w.titleAcceptance;
+  return v===undefined?d:v;
+}
+export function styleTitle(w:Watermark,style:string):string {
+  const value=editableStyleTitle(w,style);
+  return value.trim().length===0?'':value;
+}
+export function setStyleTitle(w:Watermark,style:string,value:string|undefined):void {
+  if(style==='INFO_BOARD')w.titleInfo=value;
+  else if(style==='CONSTRUCTION_TABLE')w.titleConstruction=value;
+  else if(style==='INSPECTION')w.titleInspection=value;
+  else if(style==='ACCEPTANCE')w.titleAcceptance=value;
 }
 export class WatermarkTemplate {
   fontId:string='';textColor:string='';
@@ -175,6 +207,7 @@ export class CaptureJobResult {
 export class Snapshot {
   presentationVersion: number = 2; // Missing in parsed v0.2.8 snapshots: retain legacy rendering.
   mirrorPreview:boolean=false;
+  autoPhotoRatio:boolean=false;
   captureRatio: number = 0; // 0 preserves legacy/native framing; new photos freeze 3:4 or 4:3.
   albumCopy: boolean = false;
   albumOriginal: boolean = false;
@@ -227,6 +260,18 @@ export function pad(n: number): string { return n.toString().padStart(2,'0'); }
 export function fontFamily(id:string=''):string{return id?'sitecam_'+id.replace(/[^a-zA-Z0-9]/g,'_'):'sans-serif';}
 export function dateText(t: number): string { const d=new Date(t); return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`; }
 export function timeText(t: number): string { const d=new Date(t); return `${dateText(t)} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`; }
+export function timeMask(w:Watermark):number {
+  return w.timeMask===undefined?(w.dateOnly===true?3:15):w.timeMask;
+}
+export function formatWatermarkTime(value:string,mask:number):string {
+  if(mask===0)return '';
+  if(mask===15)return value;
+  const m=value.match(/^(\d{4})[.\/-](\d{2})[.\/-](\d{2})[ T](\d{2}):(\d{2}):(\d{2})$/);
+  if(!m)return value;
+  const date=[...(mask&1?[m[1]]:[]),...(mask&2?[m[2]+'.'+m[3]]:[])].join('.');
+  const clock=mask&4?m[4]+':'+m[5]+(mask&8?':'+m[6]:''):(mask&8?m[6]+'秒':'');
+  return [date,clock].filter(v=>v.length>0).join(' ');
+}
 export function watermarkTimeText(t: number): string { const d=new Date(t); return `${d.getFullYear()}.${pad(d.getMonth()+1)}.${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`; }
 export function safeName(s: string): string {
   const cleaned=s.replace(/[\\/:*?"<>|\r\n]/g,'_').trim();
@@ -266,7 +311,7 @@ export function captureSnapshot(p: Project, settings: Settings, fix: Fix|null): 
   }else{
     if(fix&&!usable){s.fix=JSON.parse(JSON.stringify(fix)) as Fix;s.locationStatus='STALE';}
     s.address=p.address || (captureFresh ? (fix?.address || '定位不可用') : '定位不可用');
-    s.addressIsAutomatic=!p.address&&captureFresh&&!!fix?.addressParts;
+    s.addressIsAutomatic=!p.address&&captureFresh;
   }
   return s;
 }

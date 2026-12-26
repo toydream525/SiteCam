@@ -8,14 +8,14 @@
 
 | 模块 | 选型 | 说明 |
 | :--- | :--- | :--- |
-| 语言 | Kotlin 2.1.x | 协程 Flow + StateFlow |
+| 语言 | Kotlin 2.5.0 | 协程 Flow + StateFlow |
 | UI 框架 | Jetpack Compose + Material 3 | 现场高对比度工程配色 |
-| 相机框架 | CameraX 1.4.x Stable | Preview + ImageCapture (MAX_QUALITY) + ZoomRatio |
-| 数据库 | Room 2.6.x + SQLite | Project, Category, Media, Issue, WatermarkTemplate |
+| 相机框架 | CameraX 1.7.0 | Preview + ImageCapture (MAX_QUALITY) + ZoomRatio |
+| 数据库 | Room 2.8.5 + SQLite | Project, Category, Media, Issue, WatermarkTemplate |
 | 键值存储 | DataStore Preferences | 闪光灯记忆、默认模板、照片质量 |
 | 媒体持久化 | MediaStore API + ExifInterface | Scoped Storage 兼容 + EXIF GPS 写入 |
 | 图片加载 | Coil 2.7.x | 异步相册缩略图加载 |
-| 最低版本 | minSdk = 26 (Android 8.0) | targetSdk = 36 (Android 16) |
+| 最低版本 | minSdk = 26 (Android 8.0) | targetSdk = 37 (Android 17) |
 
 ---
 

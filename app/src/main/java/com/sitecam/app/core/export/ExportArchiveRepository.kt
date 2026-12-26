@@ -1,4 +1,7 @@
 package com.sitecam.app.core.export
+import androidx.core.content.edit
+
+import androidx.core.net.toUri
 
 import android.content.ContentUris
 import android.content.Context
@@ -26,7 +29,7 @@ class ExportArchiveRepository(context: Context) {
     fun rememberDirectory(uri: Uri) {
         val directories = preferences.getStringSet("directories", emptySet()).orEmpty().toMutableSet()
         directories.add(uri.toString())
-        preferences.edit().putStringSet("directories", directories).apply()
+        preferences.edit { putStringSet("directories", directories) }
     }
 
     suspend fun list(): ArchiveListing = MediaOperationCoordinator.withExclusive {
@@ -92,7 +95,7 @@ class ExportArchiveRepository(context: Context) {
         }
         for (saved in preferences.getStringSet("directories", emptySet()).orEmpty()) {
             try {
-                val root = Uri.parse(saved)
+                val root = saved.toUri()
                 val children = DocumentsContract.buildChildDocumentsUriUsingTree(root, DocumentsContract.getTreeDocumentId(root))
                 val columns = arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME,
                     DocumentsContract.Document.COLUMN_MIME_TYPE, DocumentsContract.Document.COLUMN_SIZE, DocumentsContract.Document.COLUMN_LAST_MODIFIED)

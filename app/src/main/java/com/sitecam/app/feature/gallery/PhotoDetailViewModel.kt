@@ -2,6 +2,8 @@
 
 package com.sitecam.app.feature.gallery
 
+import androidx.core.net.toUri
+
 import android.content.Context
 import android.net.Uri
 import androidx.lifecycle.ViewModel
@@ -88,7 +90,7 @@ class PhotoDetailViewModel(
                 val uri = if (edited) _annotation.value?.annotatedContentUri ?: item.contentUri else item.contentUri
                 val shareUri = if (includeIssue) withContext(Dispatchers.IO) {
                     val record = checkNotNull(appContainer.database.issueDao().getIssueByMediaId(item.id)) { "问题记录不存在" }
-                    createIssuePhotoShare(appContainer.appContext, Uri.parse(uri), record).toString()
+                    createIssuePhotoShare(appContainer.appContext, uri.toUri(), record).toString()
                 } else uri
                 _events.emit(PhotoDetailEvent.Share(item.copy(contentUri = shareUri)))
             } catch (cancelled: CancellationException) {
@@ -158,7 +160,7 @@ class PhotoDetailViewModel(
             val output = File(context.cacheDir, "retry_output_${item.id}_${System.nanoTime()}.mp4")
             var newUri: Uri? = null
             try {
-                context.contentResolver.openInputStream(Uri.parse(item.contentUri))?.use { source ->
+                context.contentResolver.openInputStream(item.contentUri.toUri())?.use { source ->
                     input.outputStream().use { target -> source.copyTo(target) }
                 } ?: throw IllegalStateException("原视频不存在，无法重试")
 
@@ -190,7 +192,7 @@ class PhotoDetailViewModel(
                     projectName = project?.name ?: "默认工程",
                     timestamp = item.captureTimestamp,
                     saveToSystemGallery = data.saveToSystemGallery
-                        ?: (Uri.parse(item.contentUri).authority == android.provider.MediaStore.AUTHORITY)
+                        ?: (item.contentUri.toUri().authority == android.provider.MediaStore.AUTHORITY)
                 )
                 newUri = saved.uri
                 try {
@@ -213,7 +215,7 @@ class PhotoDetailViewModel(
                 }
                 newUri = null
                 val result = withContext(NonCancellable) {
-                    val oldUri = Uri.parse(item.contentUri)
+                    val oldUri = item.contentUri.toUri()
                     val oldWasPublic = oldUri.authority == android.provider.MediaStore.AUTHORITY
                     val originalFailed = data.saveOriginalToSystemGallery && data.saveToSystemGallery == true &&
                         runCatching {

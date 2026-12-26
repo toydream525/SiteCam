@@ -118,7 +118,7 @@ class ProjectExportEngineIntegrationTest {
                 android.provider.DocumentsContract.Document.COLUMN_MIME_TYPE -> if(target.isDirectory) android.provider.DocumentsContract.Document.MIME_TYPE_DIR else "application/octet-stream"
                 android.provider.DocumentsContract.Document.COLUMN_FLAGS -> android.provider.DocumentsContract.Document.FLAG_SUPPORTS_WRITE or android.provider.DocumentsContract.Document.FLAG_SUPPORTS_DELETE or android.provider.DocumentsContract.Document.FLAG_DIR_SUPPORTS_CREATE
                 else -> null
-            } }.toTypedArray())
+            } }.toTypedArray<Any?>())
         }
         override fun queryRoots(projection: Array<out String>?) = android.database.MatrixCursor(projection ?: arrayOf("root_id"))
         override fun queryDocument(documentId: String, projection: Array<out String>?) = cursor(projection).also { add(it,documentId) }

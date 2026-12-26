@@ -1,4 +1,6 @@
 package com.sitecam.app.core.media
+import androidx.core.graphics.createBitmap
+import androidx.core.graphics.scale
 
 import com.sitecam.app.core.camera.completeRecording
 
@@ -169,7 +171,7 @@ class VideoWatermarkTranscoder(private val context: Context) {
             data: WatermarkData
         ): Bitmap {
             val displaySize = displaySizeForVideoRotation(codedWidth, codedHeight, rotationDegrees)
-            val displayBitmap = Bitmap.createBitmap(
+            val displayBitmap = createBitmap(
                 displaySize.width,
                 displaySize.height,
                 Bitmap.Config.ARGB_8888
@@ -229,7 +231,7 @@ class VideoWatermarkTranscoder(private val context: Context) {
             val other = if (oriented === displayBitmap) codedBitmap else displayBitmap
             if (other !== oriented && !other.isRecycled) other.recycle()
             if (oriented.width == inputWidth && oriented.height == inputHeight) return oriented
-            val scaled = Bitmap.createScaledBitmap(oriented, inputWidth, inputHeight, true)
+            val scaled = oriented.scale(inputWidth, inputHeight, true)
             if (scaled !== oriented) oriented.recycle()
             return scaled
         }

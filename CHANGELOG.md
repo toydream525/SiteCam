@@ -1,5 +1,18 @@
 # 更新日志
 
+## v0.5.1 — 2026-12-27
+
+- 支持分别修改四种水印样式的标题，留空隐藏。
+- 支持分别显示拍摄年份、月日、时分和秒。
+- 修复鸿蒙自动旋转拍照时照片可能倒置的问题。
+- 修复工程编辑保存后内容未立即刷新的问题。
+- 修复地点筛选可能显示未选地址部分的问题。
+
+### 下载
+
+- Android：[Release APK](https://github.com/toydream525/SiteCam/releases/download/v0.5.1/SiteCam-0.5.1-Android-Release.apk) · [Debug APK](https://github.com/toydream525/SiteCam/releases/download/v0.5.1/SiteCam-0.5.1-Android-Debug.apk)
+- HarmonyOS：[Release-Unsigned HAP](https://github.com/toydream525/SiteCam/releases/download/v0.5.1/SiteCam-0.5.1-HarmonyOS-Release-Unsigned.hap)，需自行签名后安装；[华为应用市场](appmarket://details?id=com.sitecam.app)的新版本以审核进度为准。
+
 ## v0.5.0 — 2026-12-24
 
 - 新增智能画质默认档位并优化远距离文字拍摄清晰度（issue#16）。

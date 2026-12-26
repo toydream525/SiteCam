@@ -46,7 +46,9 @@ data class WatermarkData(
     val captureTimeZoneId: String? = null,
     /** Frozen destination for a recording that is temporarily retained privately. */
     val saveToSystemGallery: Boolean? = null,
-    val saveOriginalToSystemGallery: Boolean = false
+    val saveOriginalToSystemGallery: Boolean = false,
+    val styleTitles: Map<String, String> = emptyMap(),
+    val timeMask: Int = 15
 ) {
     val formattedDate: String
         get() = formatCaptureTime("yyyy.MM.dd")
@@ -65,12 +67,19 @@ data class WatermarkData(
         // stale reading into a believable altitude; other built-in fields
         // retain their existing quick-edit override behavior.
         if (key != BuiltInWatermarkFieldKeys.ELEVATION) {
-            systemValueOverrides[key]?.takeIf { it.isNotBlank() }?.let { return it }
+            systemValueOverrides[key]?.takeIf { it.isNotBlank() }?.let {
+                if (key == BuiltInWatermarkFieldKeys.DATE_TIME) {
+                    if (timeMask == 0) return null
+                    return CaptureTimeFormat.override(it, timeMask)
+                }
+                return it
+            }
         }
         return when (key) {
             BuiltInWatermarkFieldKeys.PROJECT_NAME -> projectName
             BuiltInWatermarkFieldKeys.PROJECT_CATEGORY -> categoryName
-            BuiltInWatermarkFieldKeys.DATE_TIME -> "$formattedDate $formattedTime"
+            BuiltInWatermarkFieldKeys.DATE_TIME -> if (timeMask == 0) null else
+                CaptureTimeFormat.override(formatCaptureTime("yyyy.MM.dd HH:mm:ss"), timeMask).takeIf { it.isNotEmpty() }
             BuiltInWatermarkFieldKeys.ADDRESS -> addressText.takeIf { it.isNotBlank() }
             BuiltInWatermarkFieldKeys.ELEVATION -> {
                 val validAltitude = altitude?.takeIf { it.isFinite() }
@@ -86,6 +95,7 @@ data class WatermarkData(
             else -> null
         }
     }
+
 
     val formattedGps: String?
         get() {

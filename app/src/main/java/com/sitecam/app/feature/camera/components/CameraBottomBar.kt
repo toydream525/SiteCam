@@ -91,6 +91,7 @@ import java.util.Locale
 @Composable
 fun CameraBottomBar(
     latestThumbnailUri: String?,
+    modifier: Modifier = Modifier,
     latestMediaType: String? = null,
     isCapturing: Boolean,
     captureMode: CaptureMode,
@@ -119,8 +120,7 @@ fun CameraBottomBar(
     onAddressRefreshFallbackClick: (() -> Unit)? = null,
     onWatermarkClick: () -> Unit = {},
     onIssueClick: () -> Unit = {},
-    issueActive: Boolean = false,
-    modifier: Modifier = Modifier
+    issueActive: Boolean = false
 ) {
     val scope = rememberCoroutineScope()
     val shutterScale = remember { Animatable(1f) }
@@ -262,7 +262,7 @@ private fun PortraitControlDock(
         val gap = if (phoneGripSpace) 4.dp else 8.dp
         val shutterSize = 72.dp
         val gripHeight = 64.dp
-        var naturalControlsHeight by remember { mutableStateOf(0) }
+        var naturalControlsHeight by remember { androidx.compose.runtime.mutableIntStateOf(0) }
         LaunchedEffect(naturalControlsHeight, phoneGripSpace, maxWidth, maxHeight, fontScale, density.density) {
             if (phoneGripSpace && naturalControlsHeight > 0) {
                 val fixedHeight = with(density) {

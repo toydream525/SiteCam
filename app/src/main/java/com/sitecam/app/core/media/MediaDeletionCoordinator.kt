@@ -1,5 +1,7 @@
 package com.sitecam.app.core.media
 
+import androidx.core.net.toUri
+
 import android.content.IntentSender
 import android.net.Uri
 import com.sitecam.app.core.database.AppDatabase
@@ -77,7 +79,7 @@ class MediaDeletionCoordinator(
     }
 
     private suspend fun deletePhysical(uri: String): MediaDeletionOutcome = try {
-        deleteMedia(Uri.parse(uri))
+        deleteMedia(uri.toUri())
     } catch (_: Exception) {
         MediaDeletionOutcome.Failed
     }

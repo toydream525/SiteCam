@@ -635,8 +635,10 @@ fun ProjectListScreen(
         }
     })
 
+    var projectSaving by remember { mutableStateOf(false) }
     if (create || editor != null) {
         ProjectEditor(
+            saving = projectSaving,
             project = editor,
             categories = state.categories.map { it.name },
             onDismiss = { create = false; editor = null }
@@ -645,8 +647,13 @@ fun ProjectListScreen(
             if (current == null) {
                 viewModel.createProject(name, category, address, description, route)
             } else {
-                viewModel.editProject(current, name, route, category, address, description)
-                editor = null
+                if (!projectSaving) {
+                    projectSaving = true
+                    viewModel.editProject(current, name, route, category, address, description) { success ->
+                        projectSaving = false
+                        if (success) editor = null
+                    }
+                }
             }
         }
     }
@@ -835,6 +842,7 @@ private fun MoreMenuText(title: String, description: String, titleColor: Color =
 
 @Composable
 private fun ProjectEditor(
+    saving: Boolean = false,
     project: ProjectEntity?,
     categories: List<String>,
     onDismiss: () -> Unit,
@@ -857,7 +865,7 @@ private fun ProjectEditor(
         unfocusedContainerColor = DarkSurface
     )
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!saving) onDismiss() },
         containerColor = DarkCard,
         title = {
             Text(
@@ -928,13 +936,13 @@ private fun ProjectEditor(
         confirmButton = {
             TextButton(
                 onClick = { onConfirm(name, route, category, address, description) },
-                enabled = name.isNotBlank(),
+                enabled = name.isNotBlank() && !saving,
                 colors = ButtonDefaults.textButtonColors(contentColor = EngineeringYellow)
             ) { Text("保存") }
         },
         dismissButton = {
             TextButton(
-                onClick = onDismiss,
+                onClick = { if (!saving) onDismiss() },
                 colors = ButtonDefaults.textButtonColors(contentColor = TextSecondaryDark)
             ) { Text("取消") }
         }

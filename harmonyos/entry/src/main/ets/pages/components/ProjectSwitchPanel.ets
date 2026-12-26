@@ -1,4 +1,4 @@
-import { Project } from '../../core/Models';
+import { projectRenderKey, Project } from '../../core/Models';
 import { SITE_ACCENT, SITE_CARD, SITE_CARD_RAISED, SITE_MUTED, SITE_TEXT } from './UiPrimitives';
 
 /**
@@ -61,7 +61,7 @@ export struct ProjectSwitchPanel {
                   .enabled(this.switchingId === 0).onClick(() => this.onSwitch(project));
               }.width('100%').padding(8).backgroundColor(SITE_CARD).borderRadius(10)
                 .border({ width: project.id === this.currentProjectId ? 1 : 0, color: SITE_ACCENT });
-            }, (project: Project) => project.id.toString());
+            }, (project: Project) => projectRenderKey(project));
           }
           if (this.switchingId !== 0) {
             Text('切换中，请稍候…').fontSize(13).fontColor(SITE_ACCENT).width('100%');
@@ -103,7 +103,7 @@ export struct ProjectSwitchPanel {
                     .onClick(() => this.onSwitch(project));
                 }.width('100%').padding({ left: 10, right: 8, top: 8, bottom: 8 }).backgroundColor(SITE_CARD).borderRadius(10)
                   .border({ width: project.id === this.currentProjectId ? 1 : 0, color: SITE_ACCENT });
-              }, (project: Project) => project.id.toString());
+              }, (project: Project) => projectRenderKey(project));
             }
           }.width('100%');
         }.edgeEffect(EdgeEffect.Spring).width('100%').layoutWeight(1).constraintSize({ minHeight: 56 }).align(Alignment.Top).scrollBar(BarState.Off);

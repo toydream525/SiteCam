@@ -15,6 +15,17 @@ import android.graphics.Paint
 @RunWith(RobolectricTestRunner::class)
 class WatermarkLayoutEngineTest {
 
+    @Test fun titleOverridesAreIndependentAndBlankRemovesHeading() {
+        val base = WatermarkData(styleType = "INFO_BOARD", styleTitles = mapOf("INFO_BOARD" to "  ", "INSPECTION" to "自定义巡检"))
+        val hidden = WatermarkLayoutEngine.calculateLayout(1080f, 1920f, base)
+        val default = WatermarkLayoutEngine.calculateLayout(1080f, 1920f, base.copy(styleTitles = emptyMap()))
+        val custom = WatermarkLayoutEngine.calculateLayout(1080f, 1920f, base.copy(styleType = "INSPECTION"))
+        assertTrue(hidden.lines.none { it.contentRole == "heading" })
+        assertTrue(default.lines.any { it.contentRole == "heading" })
+        assertTrue(custom.lines.any { it.value == "自定义巡检" })
+        assertTrue(hidden.cardRect.height() < default.cardRect.height())
+    }
+
     @Test
     fun testClassicLayoutCalculations() {
         val data = WatermarkData(

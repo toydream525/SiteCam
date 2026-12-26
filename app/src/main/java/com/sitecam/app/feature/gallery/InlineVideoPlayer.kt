@@ -137,6 +137,7 @@ private fun createVideoView(context: Context, onSwipe: ((Int) -> Unit)? = null):
                 MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_CANCEL -> eligible = false
                 MotionEvent.ACTION_UP -> {
                     val dx = event.x - startX
+                    val wasEligible = eligible
                     val shouldSwipe = eligible && kotlin.math.abs(dx) >= 56f * density &&
                         kotlin.math.abs(dx) > kotlin.math.abs(event.y - startY)
                     eligible = false
@@ -147,6 +148,10 @@ private fun createVideoView(context: Context, onSwipe: ((Int) -> Unit)? = null):
                             cancel.recycle()
                         }
                         onSwipe(if (dx < 0f) 1 else -1)
+                        return@setOnTouchListener true
+                    }
+                    if (wasEligible && kotlin.math.abs(dx) < 8f * density && kotlin.math.abs(event.y - startY) < 8f * density) {
+                        view.performClick()
                         return@setOnTouchListener true
                     }
                 }

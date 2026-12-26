@@ -53,6 +53,8 @@ object WatermarkSnapshotCodec {
         put("fieldLabels", JSONObject(data.fieldLabels))
         data.fieldOrder?.let { put("fieldOrder", JSONArray(it)) }
         put("styleType", data.styleType)
+        put("styleTitles", JSONObject(data.styleTitles))
+        put("timeMask", data.timeMask)
         put("fontId", data.fontId)
         data.textColor?.let { put("textColor", it) }
         // org.json rejects NaN/Infinity, and a failed encode after the photo
@@ -148,6 +150,8 @@ object WatermarkSnapshotCodec {
                 fieldLabels = labels,
                 fieldOrder = order,
                 styleType = root.optString("styleType", "CLASSIC"),
+                styleTitles = root.optJSONObject("styleTitles")?.let { obj -> obj.keys().asSequence().associateWith { obj.optString(it) } } ?: emptyMap(),
+                timeMask = CaptureTimeFormat.mask(root),
                 fontId = root.optString("fontId", ""),
                 textColor = if (root.has("textColor") && !root.isNull("textColor")) root.optString("textColor") else null,
                 fontSizeScale = root.optDouble("fontSizeScale", DEFAULT_FONT_SIZE_SCALE).toFloat()

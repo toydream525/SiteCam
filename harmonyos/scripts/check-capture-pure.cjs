@@ -7,7 +7,7 @@ const vm = require('node:vm');
 const ts = require(process.env.TYPESCRIPT_PATH || '/Applications/DevEco-Studio.app/Contents/tools/hvigor/hvigor/node_modules/typescript/lib/typescript.js');
 const root = path.resolve(__dirname, '../entry/src/main/ets/core');
 const cache = new Map();
-const allowed = new Set(['Models', 'BuildVariant', 'WatermarkRenderer', 'CameraLayout', 'WindowGeometry', 'DeviceLayoutProfile', 'ImageProcessor', 'CameraCapability']);
+const allowed = new Set(['Models', 'BuildVariant', 'WatermarkRenderer', 'CameraLayout', 'WindowGeometry', 'DeviceLayoutProfile', 'ImageProcessor', 'CameraCapability', 'PhotoOrientation']);
 function load(name) {
   if (cache.has(name)) return cache.get(name).exports;
   const module = { exports: {} }; cache.set(name, module);
@@ -140,3 +140,145 @@ assert.equal(reopened.steps[0].mark.fontId, 'handwriting.ttf'); assert.equal(reo
 const legacy = edits.loadEditableRecipe('{"steps":[{"kind":"text","mark":{"kind":"text","text":"旧记录","x":0.2,"y":0.3}}]}');
 assert.equal(legacy.steps[0].mark.fontId, ''); assert.equal(legacy.steps[0].mark.whiteboard, false);
 console.log('PASS: capture defaults; weather migration; frozen snapshots; narrow-screen toolbar; export naming; frozen text appearance; editable style round-trip; legacy recipe defaults');
+
+// Presentation changes are frozen with each capture and preserve explicit empty titles.
+const wm = new models.Watermark();
+assert.equal(models.styleTitle(wm, 'INFO_BOARD'), '工程施工现场留档记录');
+models.setStyleTitle(wm, 'INFO_BOARD', '  ');
+assert.equal(models.styleTitle(wm, 'INFO_BOARD'), '');
+assert.equal(models.styleTitle(wm, 'INSPECTION'), '巡检记录');
+models.setStyleTitle(wm, 'INFO_BOARD', undefined);
+assert.equal(models.styleTitle(wm, 'INFO_BOARD'), '工程施工现场留档记录');
+const dated = models.captureSnapshot(new models.Project(), settings, null);
+dated.watermark.dateOnly = true;
+const time = renderer.resolveFields(dated).find(f => f.key === 'time');
+assert.equal(time.value, models.watermarkTimeText(dated.timestamp).split(' ')[0]);
+dated.addressIsAutomatic = true;
+dated.address = '完整地址';
+dated.watermark.addressProvince = false;
+dated.watermark.addressCity = false;
+dated.watermark.addressDistrict = false;
+dated.watermark.addressDetail = false;
+assert.equal(renderer.resolveFields(dated).some(f => f.key === 'address'), false);
+
+// Gravity orientation is stable across flat samples and boundary jitter.
+const orientation = load('PhotoOrientation');
+const gravity = new orientation.GravityPhotoOrientation();
+gravity.update(0,9,0,1000); gravity.update(0,9,0,1200);
+assert.equal(gravity.current(1200), 0);
+gravity.update(0,0,9,1300);
+assert.equal(gravity.current(2800), -1);
+gravity.update(-9,0,0,3000); gravity.update(-9,0,0,3200);
+assert.equal(gravity.current(3200), 90);
+gravity.update(-6,7,0,3300);
+assert.equal(gravity.current(3300), 90);
+gravity.update(9,0,0,3400); gravity.update(9,0,0,3600);
+assert.equal(gravity.current(3600), 270);
+gravity.reset(); assert.equal(gravity.current(3600), -1);
+let supplied = [];
+const fallback = angle => {supplied.push(angle); return 180;};
+assert.equal(orientation.decidePhotoRotation(23,true,90,270,()=>0,fallback).rotation,0);
+assert.equal(supplied.length,0);
+assert.equal(orientation.decidePhotoRotation(22,true,90,270,()=>0,fallback).source,'gravity');
+assert.equal(supplied.pop(),270);
+assert.equal(orientation.decidePhotoRotation(23,true,90,-1,()=>999,fallback).source,'display');
+assert.equal(supplied.pop(),90);
+assert.equal(orientation.decidePhotoRotation(23,true,90,270,()=>{throw Error();},fallback).source,'gravity');
+supplied = [];
+assert.equal(orientation.decidePhotoRotation(23,false,90,270,()=>0,fallback).source,'display');
+assert.equal(supplied.pop(),90);
+
+// Automatic address filtering never exposes unselected components.
+dated.watermark.addressCity = true;
+assert.equal(renderer.resolveFields(dated).some(f=>f.key==='address'),false);
+dated.fix={latitude:0,longitude:0,addressParts:{province:'省',city:'市',district:'区',detail:'路'}};
+assert.equal(renderer.resolveFields(dated).find(f=>f.key==='address').value,'市');
+dated.addressIsAutomatic=false;
+assert.equal(renderer.resolveFields(dated).find(f=>f.key==='address').value,'完整地址');
+dated.addressIsAutomatic=true;
+dated.watermark.fields.find(f=>f.key==='address').value='手填';
+assert.equal(renderer.resolveFields(dated).find(f=>f.key==='address').value,'手填');
+console.log('PASS: photo orientation routing, gravity stability and address filtering');
+
+// Exercise the production painter with a recording canvas.
+function recordingCanvas() {
+  const calls=[];
+  const ctx={
+    measureText:t=>({width:Array.from(t).length*12, fontBoundingBoxAscent:12, fontBoundingBoxDescent:3}),
+    save(){},restore(){},beginPath(){},moveTo(){},lineTo(){},quadraticCurveTo(){},closePath(){},
+    fill(){calls.push('background');},fillRect(){calls.push('decoration');},
+    strokeRect(){calls.push('border');},strokeText(t){calls.push('outline:'+t);},
+    fillText(t){calls.push('text:'+t);}
+  };
+  return {ctx,calls};
+}
+for(const opacity of [0,.3,1]){
+  const snap=models.captureSnapshot(new models.Project(),settings,null);
+  snap.watermark.style='INFO_BOARD'; snap.watermark.opacity=opacity;
+  models.setStyleTitle(snap.watermark,'INFO_BOARD',' ');
+  const {ctx,calls}=recordingCanvas();
+  const result=renderer.paintWatermark(ctx,1080,1440,snap);
+  assert.equal(result.header,0);
+  assert.equal(calls.includes('background'),opacity>0);
+  assert.equal(calls.some(c=>c.startsWith('outline:')),opacity<=.3);
+  assert.equal(result.lines.some(l=>l.role==='heading'),false);
+}
+console.log('PASS: transparent watermark painting and hidden title layout');
+assert.equal(orientation.photoSceneRatio(180),3/4);
+assert.equal(orientation.photoSceneRatio(90),4/3);
+assert.equal(orientation.photoSceneRatio(270),4/3);
+assert.equal(orientation.photoPixelRatio(3000,4000),3/4);
+assert.equal(orientation.photoPixelRatio(4000,3000),4/3);
+{
+const project=new models.Project();
+project.id=7;project.name='旧工程';project.updated=10;
+const oldKey=models.projectRenderKey(project);
+const oldSnapshot=models.captureSnapshot(project,settings,null);
+project.name='新工程';project.updated=11;
+assert.notEqual(models.projectRenderKey(project),oldKey);
+const newSnapshot=models.captureSnapshot(project,settings,null);
+assert.equal(oldSnapshot.project,'旧工程');
+assert.equal(newSnapshot.project,'新工程');
+assert.equal(new models.Snapshot().autoPhotoRatio,false);
+console.log('PASS: frame ratios, project render keys and snapshot isolation');
+}
+{
+const snap=models.captureSnapshot(new models.Project(),settings,null);
+snap.watermark.dateOnly=true;
+const field=snap.watermark.fields.find(f=>f.key==='time');
+field.value='2025.03.04 12:34:56';
+assert.equal(renderer.resolveFields(snap).find(f=>f.key==='time').value,'2025.03.04');
+assert.equal(field.value,'2025.03.04 12:34:56');
+field.value='现场时间待定';
+assert.equal(renderer.resolveFields(snap).find(f=>f.key==='time').value,'现场时间待定');
+}
+{
+const expected=['','2026','12.26','2026.12.26','22:38','2026 22:38','12.26 22:38','2026.12.26 22:38',
+  '07秒','2026 07秒','12.26 07秒','2026.12.26 07秒','22:38:07','2026 22:38:07','12.26 22:38:07','2026.12.26 22:38:07'];
+for(let mask=0;mask<16;mask++)assert.equal(models.formatWatermarkTime('2026.12.26 22:38:07',mask),expected[mask]);
+assert.equal(models.timeMask({dateOnly:true}),3);
+assert.equal(models.timeMask({}),15);
+assert.equal(models.formatWatermarkTime('自定义时间',3),'自定义时间');
+assert.equal(models.formatWatermarkTime('custom-time',0),'');
+const snap=models.captureSnapshot(new models.Project(),settings,null);
+snap.watermark.timeMask=0;
+assert.equal(renderer.resolveFields(snap).some(f=>f.key==='time'),false);
+}
+assert.equal(camCap.lensRoleFromPublicFacts(3,[24,70]),'UNKNOWN');
+for(const value of ['2026-12-26T22:38:07','2026/12/26 22:38:07','2026.12.26 22:38:07']) {
+  assert.equal(models.formatWatermarkTime(value,15),value);
+}
+
+
+{
+const known=new camCap.CameraMetadataQuality();known.logical=true;known.members=2;known.equivalentCount=2;
+const empty=new camCap.CameraMetadataQuality();empty.explicitType=true;
+assert.equal(camCap.preferCameraMetadata(empty,known),false);
+assert.equal(camCap.preferCameraMetadata(known,empty),true);
+const richer=new camCap.CameraMetadataQuality();richer.logical=true;richer.members=3;
+assert.equal(camCap.preferCameraMetadata(richer,known),true);
+richer.members=2;richer.equivalentCount=3;
+assert.equal(camCap.preferCameraMetadata(richer,known),true);
+empty.explicitType=false;const typed=new camCap.CameraMetadataQuality();typed.explicitType=true;
+assert.equal(camCap.preferCameraMetadata(typed,empty),true);
+}

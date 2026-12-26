@@ -206,3 +206,16 @@ export function isNearestZoomPreset(value: number, preset: number, presets: numb
   }
   return Math.abs(nearest - preset) < 0.0001;
 }
+
+export class CameraMetadataQuality {
+  logical:boolean=false;
+  members:number=0;
+  equivalentCount:number=0;
+  explicitType:boolean=false;
+}
+export function preferCameraMetadata(candidate:CameraMetadataQuality,known:CameraMetadataQuality):boolean {
+  if(candidate.logical!==known.logical)return candidate.logical;
+  if(candidate.members!==known.members)return candidate.members>known.members;
+  if(candidate.equivalentCount!==known.equivalentCount)return candidate.equivalentCount>known.equivalentCount;
+  return candidate.explicitType&&!known.explicitType;
+}

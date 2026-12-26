@@ -1,4 +1,8 @@
 package com.sitecam.app.feature.annotation
+import androidx.core.graphics.withSave
+
+import androidx.core.net.toUri
+import androidx.core.graphics.toColorInt
 
 import android.content.ContentUris
 import android.content.Context
@@ -218,8 +222,10 @@ class PhotoAnnotationViewModel(
             is EditStep.Draw -> {
                 val rect = ImageContentRect.forFit(bitmap.width, bitmap.height, step.width, step.height)
                 val canvas = Canvas(bitmap)
-                canvas.save(); canvas.clipRect(0f, 0f, bitmap.width.toFloat(), bitmap.height.toFloat())
-                step.elements.forEach { renderElementOnCanvas(canvas, it, rect, bitmap.width, bitmap.height) }; canvas.restore()
+                canvas.withSave {
+                    clipRect(0f, 0f, bitmap.width.toFloat(), bitmap.height.toFloat())
+                    step.elements.forEach { renderElementOnCanvas(this, it, rect, bitmap.width, bitmap.height) }
+                }
             }
             is EditStep.Transform -> {
                 val next = EditRecipe.transform(bitmap, step)
@@ -250,7 +256,7 @@ class PhotoAnnotationViewModel(
             val dimensions = if (resolvedItem.width > 0 && resolvedItem.height > 0) {
                 resolvedItem.width to resolvedItem.height
             } else {
-                imageDimensions(Uri.parse(resolvedItem.contentUri)) ?: (0 to 0)
+                imageDimensions(resolvedItem.contentUri.toUri()) ?: (0 to 0)
             }
             val annotation = appContainer.database.issueDao().getAnnotationByMediaId(mediaId)
             val rawRecipe = annotation?.vectorDataJson
@@ -271,14 +277,14 @@ class PhotoAnnotationViewModel(
             val recoverableBase = if (baseCandidate != null && isReadable(baseCandidate)) baseCandidate else null
             when {
                 annotation == null -> {
-                    sourceUri = Uri.parse(resolvedItem.contentUri)
+                    sourceUri = resolvedItem.contentUri.toUri()
                     steps = emptyList()
                 }
                 malformedRecipe -> {
                     // Preserve the stored row instead of flattening a recipe we
                     // cannot read; display the last product and block saving.
                     baseLost = true
-                    sourceUri = Uri.parse(annotation.annotatedContentUri)
+                    sourceUri = annotation.annotatedContentUri.toUri()
                     legacyProduct = true
                     steps = emptyList()
                 }
@@ -294,7 +300,7 @@ class PhotoAnnotationViewModel(
                 storedBase != null && restored.isEmpty() -> {
                     // No vector record can be lost; the flattened product is the
                     // only remaining source and becomes a base on the next save.
-                    sourceUri = Uri.parse(annotation.annotatedContentUri)
+                    sourceUri = annotation.annotatedContentUri.toUri()
                     recipeBaseUri = annotation.annotatedContentUri
                     legacyProduct = true
                     steps = emptyList()
@@ -303,19 +309,19 @@ class PhotoAnnotationViewModel(
                     // Do not silently flatten a recipe whose base disappeared:
                     // the old JSON stays untouched and saving is blocked.
                     baseLost = true
-                    sourceUri = Uri.parse(annotation.annotatedContentUri)
+                    sourceUri = annotation.annotatedContentUri.toUri()
                     legacyProduct = true
                     steps = emptyList()
                 }
                 restored.isEmpty() -> {
                     // Legacy flattened product without a base pointer.
-                    sourceUri = Uri.parse(annotation.annotatedContentUri)
+                    sourceUri = annotation.annotatedContentUri.toUri()
                     recipeBaseUri = annotation.annotatedContentUri
                     legacyProduct = true
                     steps = emptyList()
                 }
                 else -> {
-                    sourceUri = Uri.parse(resolvedItem.contentUri)
+                    sourceUri = resolvedItem.contentUri.toUri()
                     recipeBaseUri = null
                     steps = restored
                 }
@@ -391,7 +397,7 @@ class PhotoAnnotationViewModel(
             target?.note?.fontId.orEmpty(), target?.note?.color ?: _uiState.value.selectedColor, target?.note?.whiteboard ?: false))
     }
     fun textFontChanged(fontId: String) { _uiState.value.textEditor?.let { _uiState.value = _uiState.value.copy(textEditor = it.copy(fontId = fontId)) } }
-    fun textColorChanged(value: String?) { if (value != null) _uiState.value.textEditor?.let { _uiState.value = _uiState.value.copy(textEditor = it.copy(color = Color(android.graphics.Color.parseColor(value)))) } }
+    fun textColorChanged(value: String?) { if (value != null) _uiState.value.textEditor?.let { _uiState.value = _uiState.value.copy(textEditor = it.copy(color = Color(value.toColorInt()))) } }
     fun textBoardChanged(value: Boolean) { _uiState.value.textEditor?.let { _uiState.value = _uiState.value.copy(textEditor = it.copy(whiteboard = value)) } }
     fun textDraftChanged(text: String) {
         if (_uiState.value.loadError != null) return
@@ -502,7 +508,7 @@ class PhotoAnnotationViewModel(
                 check(appContainer.database.mediaItemDao().getMediaItemById(media.id) != null) { "媒体已删除" }
                 // The base must be app-private before it is written into the
                 // recipe.  System-gallery products can be deleted by the user.
-                if (legacyProduct || previousBaseUri?.let { !AnnotationBaseStore.isStoredBase(context, media.id, Uri.parse(it)) } == true) {
+                if (legacyProduct || previousBaseUri?.let { !AnnotationBaseStore.isStoredBase(context, media.id, it.toUri()) } == true) {
                     val storedBase = AnnotationBaseStore.store(context, media.id, sourceUri ?: error("原图未就绪"))
                         ?: error("标注底图保存失败，请重试")
                     sourceUri = storedBase
@@ -567,11 +573,11 @@ class PhotoAnnotationViewModel(
 
                 val oldCleanupWarning = oldAnnotation
                     ?.takeIf { it.annotatedContentUri != recipeBaseUri && it.annotatedContentUri != media.contentUri }
-                    ?.let { appContainer.mediaStoreManager.deleteMediaUriDetailed(Uri.parse(it.annotatedContentUri)) == MediaDeleteOutcome.FAILED }
+                    ?.let { appContainer.mediaStoreManager.deleteMediaUriDetailed(it.annotatedContentUri.toUri()) == MediaDeleteOutcome.FAILED }
                     ?: false
                 val oldBaseCleanupWarning = previousBaseUri
                     ?.takeIf { it != recipeBaseUri && it != oldAnnotation?.annotatedContentUri && it != media.contentUri }
-                    ?.let { appContainer.mediaStoreManager.deleteMediaUriDetailed(Uri.parse(it)) == MediaDeleteOutcome.FAILED }
+                    ?.let { appContainer.mediaStoreManager.deleteMediaUriDetailed(it.toUri()) == MediaDeleteOutcome.FAILED }
                     ?: false
                 _saveCompleted.emit(AnnotationSaveResult(saveResult.uri, oldCleanupWarning || oldBaseCleanupWarning))
             } catch (e: CancellationException) {
@@ -605,7 +611,7 @@ class PhotoAnnotationViewModel(
 
     private fun resolveReadableSourceUri(context: Context, media: MediaItemEntity): Uri {
         val resolver = context.contentResolver
-        val original = Uri.parse(media.contentUri)
+        val original = media.contentUri.toUri()
         val originalReadable = runCatching {
             resolver.openFileDescriptor(original, "r")?.use { true } ?: false
         }.getOrDefault(false)
@@ -747,7 +753,7 @@ class PhotoAnnotationViewModel(
                 )
                 if (element.whiteboard) {
                     bgPaint.style = Paint.Style.STROKE; bgPaint.strokeWidth = 2f * avgScale
-                    bgPaint.color = android.graphics.Color.parseColor("#17212B")
+                    bgPaint.color = "#17212B".toColorInt()
                     canvas.drawRoundRect(bubbleTopLeft.x, bubbleTopLeft.y, bubbleBottomRight.x, bubbleBottomRight.y, 4f * avgScale, 4f * avgScale, bgPaint)
                 }
                 canvas.drawText(layout.text, baseline.x, baseline.y, textPaint)

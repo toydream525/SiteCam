@@ -80,6 +80,7 @@ fun CameraTopBar(
     onFlashLongPress: () -> Unit,
     onQuickIssueToggle: () -> Unit,
     onSettingsClick: () -> Unit,
+    modifier: Modifier = Modifier,
     orientationLabel: String = "自动",
     onOrientationSelected: (CaptureOrientation) -> Unit = {},
     isBusy: Boolean = false,
@@ -92,7 +93,6 @@ fun CameraTopBar(
     onLensSelected: (CameraLensCapability) -> Unit = {},
     addressRefreshState: String? = null,
     onAddressRefreshClick: (() -> Unit)? = null,
-    modifier: Modifier = Modifier,
     captureMode: CaptureMode = CaptureMode.PHOTO,
     burstEnabled: Boolean = false,
     onBurstToggle: () -> Unit = {}

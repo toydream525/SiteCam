@@ -2,6 +2,8 @@
 
 package com.sitecam.app.feature.gallery
 
+import androidx.core.net.toUri
+
 import android.content.Intent
 import android.widget.Toast
 import androidx.compose.foundation.background
@@ -77,8 +79,8 @@ import androidx.compose.material3.DropdownMenuItem
 fun PhotoDetailScreen(
     viewModel: PhotoDetailViewModel,
     onNavigateBack: () -> Unit,
-    onNavigateToAnnotation: (Long) -> Unit = {},
     modifier: Modifier = Modifier,
+    onNavigateToAnnotation: (Long) -> Unit = {},
     onMissingMedia: (() -> Unit)? = null,
     onPrevious: (() -> Unit)? = null,
     onNext: (() -> Unit)? = null
@@ -156,7 +158,7 @@ fun PhotoDetailScreen(
                     try {
                         val shareIntent = Intent(Intent.ACTION_SEND).apply {
                             type = if (event.item.mediaType == "VIDEO") "video/mp4" else "image/jpeg"
-                            putExtra(Intent.EXTRA_STREAM, android.net.Uri.parse(event.item.contentUri))
+                            putExtra(Intent.EXTRA_STREAM, event.item.contentUri.toUri())
                             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                         }
                         context.startActivity(Intent.createChooser(shareIntent, if (event.item.mediaType == "VIDEO") "分享工程视频" else "分享工程照片"))
@@ -333,7 +335,7 @@ fun PhotoDetailScreen(
                                     }
                                 }
                             }
-                            val storageLabel = if (android.net.Uri.parse(media.contentUri).authority == android.provider.MediaStore.AUTHORITY) "系统相册" else "应用相册"
+                            val storageLabel = if (media.contentUri.toUri().authority == android.provider.MediaStore.AUTHORITY) "系统相册" else "应用相册"
                             Text("保存位置: $storageLabel", color = TextSecondaryDark, fontSize = 13.sp)
                             Text("文件名: ${media.fileName}", color = TextSecondaryDark, fontSize = 13.sp)
                         }

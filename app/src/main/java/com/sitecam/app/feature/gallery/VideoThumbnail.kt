@@ -1,4 +1,7 @@
 package com.sitecam.app.feature.gallery
+import androidx.core.graphics.scale
+
+import androidx.core.net.toUri
 
 import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
@@ -31,13 +34,13 @@ fun VideoThumbnail(uri: String, modifier: Modifier = Modifier, contentScale: Con
         value = withContext(Dispatchers.IO) {
             val retriever = MediaMetadataRetriever()
             try {
-                context.contentResolver.openFileDescriptor(Uri.parse(uri), "r")?.use { descriptor ->
+                context.contentResolver.openFileDescriptor(uri.toUri(), "r")?.use { descriptor ->
                     retriever.setDataSource(descriptor.fileDescriptor)
                     val frame = retriever.getFrameAtTime(0L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
                     frame?.let {
                         if (it.width > 512 || it.height > 512) {
                             val scale = minOf(512f / it.width, 512f / it.height)
-                            Bitmap.createScaledBitmap(it, (it.width * scale).toInt(), (it.height * scale).toInt(), true)
+                            it.scale((it.width * scale).toInt(), (it.height * scale).toInt(), true)
                                 .also { scaled -> if (scaled !== it && !it.isRecycled) it.recycle() }
                         } else it
                     }

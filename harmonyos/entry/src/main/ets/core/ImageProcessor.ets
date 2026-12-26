@@ -1,3 +1,4 @@
+import { photoPixelRatio } from './PhotoOrientation';
 import { LengthMetricsUnit } from '@kit.ArkUI';
 import { fileIo as fs } from '@kit.CoreFileKit';
 import { image } from '@kit.ImageKit';
@@ -187,8 +188,9 @@ export class ImageProcessor {
       if (s.mirrorPreview) await pixels.flip(true, false);
       if (s.captureRatio > 0) {
         const size = (await pixels.getImageInfo()).size;
-        const width = Math.min(size.width, Math.floor(size.height * s.captureRatio));
-        const height = Math.min(size.height, Math.floor(size.width / s.captureRatio));
+        const ratio=s.autoPhotoRatio?photoPixelRatio(size.width,size.height):s.captureRatio;
+        const width = Math.min(size.width, Math.floor(size.height * ratio));
+        const height = Math.min(size.height, Math.floor(size.width / ratio));
         await pixels.crop({ x: Math.floor((size.width - width) / 2), y: Math.floor((size.height - height) / 2),
           size: { width: width, height: height } });
       }

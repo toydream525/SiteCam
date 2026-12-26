@@ -30,6 +30,20 @@ class UnifiedWatermarkRenderingTest {
         customFields=listOf(WatermarkFieldItem("part","施工部位","道路基层 · 第三区段"),
             WatermarkFieldItem("note","现场备注","现场影像留档")))
 
+    @Test fun backgroundOpacityRetainsTextAcrossStyles() {
+        for (style in WatermarkStyleCatalog.styles) for (opacity in listOf(0f, .3f, 1f)) {
+            val layout = WatermarkLayoutEngine.calculateLayout(1280f, 960f, sample.copy(styleType = style.id, opacity = opacity))
+            val bitmap = Bitmap.createBitmap(1280, 960, Bitmap.Config.ARGB_8888)
+            WatermarkCanvasPainter.draw(Canvas(bitmap), layout)
+            val x = layout.cardRect.centerX().toInt().coerceIn(0, 1279)
+            val y = (layout.cardRect.top + 1).toInt().coerceIn(0, 959)
+            val alpha = android.graphics.Color.alpha(bitmap.getPixel(x, y))
+            if (opacity == 0f) assertEquals(style.id, 0, alpha) else assertTrue(style.id, alpha > 0)
+            assertTrue(layout.lines.isNotEmpty())
+            bitmap.recycle()
+        }
+    }
+
     private fun assertComplete(data: WatermarkData, width: Int, height: Int) {
         val layout=WatermarkLayoutEngine.calculateLayout(width.toFloat(),height.toFloat(),data)
         // A pathological template renders at the readability floor and is

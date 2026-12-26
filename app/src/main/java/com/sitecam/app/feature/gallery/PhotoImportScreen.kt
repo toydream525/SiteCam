@@ -37,7 +37,7 @@ fun PhotoImportScreen(controller: PhotoImportController, state: PhotoImportState
             @Composable fun fields(modifier: Modifier) {
                 Column(modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("工程　${state.project.name}", color = Color.White)
-                    var tab by remember { mutableStateOf(0) }
+                    var tab by remember { androidx.compose.runtime.mutableIntStateOf(0) }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                         listOf("水印内容", "字段", "外观").forEachIndexed { index, title ->
                             TextButton({ tab = index }) { Text(title, color = if (tab == index) EngineeringYellow else Color.White) }
@@ -47,6 +47,9 @@ fun PhotoImportScreen(controller: PhotoImportController, state: PhotoImportState
                         OutlinedTextField(state.timeText, controller::timeChanged,
                             label = { Text(if (state.metadata.captureTimestamp == null) "导入时间" else "拍摄时间") },
                             isError = state.timeError, enabled = !state.saving, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                        com.sitecam.app.feature.watermark.CaptureTimeChoices(state.data.timeMask) { bit ->
+                            if (!state.saving) controller.update { it.copy(timeMask = it.timeMask xor bit) }
+                        }
                         (state.data.fieldOrder ?: BuiltInWatermarkFieldKeys.all.toList()).filter { it in BuiltInWatermarkFieldKeys.all && it != BuiltInWatermarkFieldKeys.DATE_TIME }.forEach { key ->
                             val value = if (key == BuiltInWatermarkFieldKeys.ADDRESS) state.data.addressText
                                 else state.data.systemValueOverrides[key] ?: state.data.builtInValue(key).orEmpty()
@@ -76,6 +79,13 @@ fun PhotoImportScreen(controller: PhotoImportController, state: PhotoImportState
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             WatermarkStyleCatalog.styles.forEach { style -> FilterChip(state.data.styleType == style.id,
                                 { controller.update { it.copy(styleType = style.id) } }, label = { Text(style.name) }, enabled = !state.saving) }
+                        }
+                        com.sitecam.app.feature.watermark.PresentationControls(state.data) { style, title ->
+                            controller.update { data ->
+                                val titles = data.styleTitles.toMutableMap()
+                                if (style != null) { if (title == null) titles.remove(style) else titles[style] = title }
+                                data.copy(styleTitles = titles)
+                            }
                         }
                         Text("字号", color = Color.White)
                         Slider(state.data.fontSizeScale, { value -> controller.update { it.copy(fontSizeScale = value) } }, valueRange = .6f..1.8f, enabled = !state.saving)

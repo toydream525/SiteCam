@@ -48,6 +48,27 @@ class AppSettingsDataStore(
         val SNAPSHOT_SHUTTER_SPEED = intPreferencesKey("snapshot_shutter_speed")
     }
 
+    fun presentation(templateId: Long): Flow<com.sitecam.app.core.watermark.model.WatermarkPresentation> =
+        store.data.map { prefs ->
+            val raw = prefs[stringPreferencesKey("watermark_presentation_$templateId")]
+            com.sitecam.app.core.watermark.model.WatermarkPresentation.decode(raw)
+        }
+    suspend fun updatePresentation(templateId: Long, style: String?, title: String?) {
+        val key = stringPreferencesKey("watermark_presentation_$templateId")
+        store.edit { prefs ->
+            val old = com.sitecam.app.core.watermark.model.WatermarkPresentation.decode(prefs[key])
+            val titles = old.titles.toMutableMap()
+            if (style != null) { if (title == null) titles.remove(style) else titles[style] = title }
+            prefs[key] = com.sitecam.app.core.watermark.model.WatermarkPresentation(titles, old.timeMask).encode()
+        }
+    }
+    suspend fun toggleTimePart(templateId: Long, bit: Int) {
+        val key = stringPreferencesKey("watermark_presentation_$templateId")
+        store.edit { prefs ->
+            val old = com.sitecam.app.core.watermark.model.WatermarkPresentation.decode(prefs[key])
+            prefs[key] = old.toggleTimePart(bit).encode()
+        }
+    }
     fun addressParts(templateId: Long) = store.data.map { it[intPreferencesKey("watermark_address_parts_$templateId")] ?: 15 }
     suspend fun toggleAddressPart(templateId: Long, index: Int) {
         val key = intPreferencesKey("watermark_address_parts_$templateId")

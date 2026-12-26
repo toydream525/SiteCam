@@ -1,5 +1,7 @@
 package com.sitecam.app.core.text
 
+import androidx.core.graphics.toColorInt
+
 import android.graphics.Paint
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -54,8 +56,8 @@ fun TextAppearanceControls(fontId: String, textColor: String?, onFont: (String) 
         Text("文字颜色", color = contentColor)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("#FFFFFF", "#FFB300", "#17212B", "#F44336", "#1262AE", "#168D80").forEach { value ->
-                val color = Color(android.graphics.Color.parseColor(value))
-                val selected = textColor?.let { runCatching { android.graphics.Color.parseColor(it) }.getOrNull() } == android.graphics.Color.parseColor(value)
+                val color = Color(value.toColorInt())
+                val selected = textColor?.let { runCatching { it.toColorInt() }.getOrNull() } == value.toColorInt()
                 Box(Modifier.size(48.dp).border(if (selected) 3.dp else 1.dp,
                     if (selected) Color(0xFFFFB300) else Color.Gray, CircleShape).padding(6.dp).background(color, CircleShape)
                     .clickable { onColor(value) })
@@ -70,14 +72,14 @@ fun TextAppearanceControls(fontId: String, textColor: String?, onFont: (String) 
             val canvas = drawContext.canvas.nativeCanvas
             val pad = 12.dp.toPx()
             val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-            paint.color = if (whiteboard == true) android.graphics.Color.parseColor("#FAFAF7") else android.graphics.Color.parseColor("#CC121212")
+            paint.color = if (whiteboard == true) "#FAFAF7".toColorInt() else "#CC121212".toColorInt()
             canvas.drawRoundRect(0f, 0f, size.width, size.height, 4.dp.toPx(), 4.dp.toPx(), paint)
             if (whiteboard == true) {
-                paint.color = android.graphics.Color.parseColor("#17212B"); paint.style = Paint.Style.STROKE; paint.strokeWidth = 2.dp.toPx()
+                paint.color = "#17212B".toColorInt(); paint.style = Paint.Style.STROKE; paint.strokeWidth = 2.dp.toPx()
                 canvas.drawRect(paint.strokeWidth / 2, paint.strokeWidth / 2, size.width - paint.strokeWidth / 2, size.height - paint.strokeWidth / 2, paint)
             }
             paint.style = Paint.Style.FILL
-            paint.color = textColor?.let { android.graphics.Color.parseColor(it) } ?: android.graphics.Color.WHITE
+            paint.color = textColor?.let { it.toColorInt() } ?: android.graphics.Color.WHITE
             paint.typeface = FontLibrary.typeface(fontId); paint.isFakeBoldText = true; paint.textSize = 20.sp.toPx()
             val count = paint.breakText(previewText, true, (size.width - pad * 2).coerceAtLeast(0f), null)
             canvas.drawText(previewText.take(count), pad, (size.height - paint.fontMetrics.ascent - paint.fontMetrics.descent) / 2, paint)

@@ -1,6 +1,6 @@
 import { LengthMetricsUnit } from '@kit.ArkUI';
 import { image } from '@kit.ImageKit';
-import { Snapshot, STYLES, Field, Style, Fix, watermarkTimeText, fontFamily } from './Models';
+import { Snapshot, STYLES, Field, Style, Fix, watermarkTimeText, fontFamily, styleTitle, timeMask, formatWatermarkTime } from './Models';
 
 export class InkLine { text: string=''; x: number=0; y: number=0; width: number=0; size: number=0; color: string=''; bold: boolean=false; key: string=''; role: string='value'; ascent: number=0; descent: number=0; }
 export class InkRect { x: number=0; y: number=0; w: number=0; h: number=0; color: string=''; }
@@ -21,6 +21,10 @@ export function resolveFields(s: Snapshot): Field[] {
       case 'user': value=s.watermark.user; break;
       case 'weather': value=''; break;
     }
+    if(f.key==='time'){
+      if(timeMask(s.watermark)===0)continue;
+      value=formatWatermarkTime(value,timeMask(s.watermark));
+    }
     if (value) out.push(new Field(f.key,s.presentationVersion===2 ? (f.label || builtInLabel(f.key,f.label)) : builtInLabel(f.key,f.label),value));
   }
   if (s.presentationVersion!==2 && s.watermark.style==='ENGINEERING_BLUE') out.sort((a: Field,b: Field)=>rank(a.key,'project','time')-rank(b.key,'project','time'));
@@ -29,7 +33,9 @@ export function resolveFields(s: Snapshot): Field[] {
 }
 function selectedAddress(s:Snapshot):string {
   const parts=s.fix?.addressParts;
-  if(!s.addressIsAutomatic||!parts)return s.address;
+  if(!s.addressIsAutomatic)return s.address;
+  if(s.watermark.addressProvince===false&&s.watermark.addressCity===false&&s.watermark.addressDistrict===false&&s.watermark.addressDetail===false)return '';
+  if(!parts)return s.watermark.addressProvince!==false&&s.watermark.addressCity!==false&&s.watermark.addressDistrict!==false&&s.watermark.addressDetail!==false?s.address:'';
   if(s.watermark.addressProvince!==false&&s.watermark.addressCity!==false&&s.watermark.addressDistrict!==false&&s.watermark.addressDetail!==false)return s.address;
   const out:string[]=[];
   const add=(v:string,on:boolean):void=>{if(on&&v&&!out.includes(v))out.push(v);};
@@ -62,7 +68,7 @@ function build(ctx: DrawingContext,w: number,h: number,snap: Snapshot,scale: num
   const fontScale=cfg.fontScale>=.5&&cfg.fontScale<=2.2?cfg.fontScale:1; const base=Math.max(.45,Math.min(w,h)/1080)*fontScale*scale;
   const pad=22*base,gap=(legacy?14:7)*base,size=(legacy?26:30)*base;
   const fields=resolveFields(snap);
-  const title=id==='INFO_BOARD'?'工程施工现场留档记录':id==='CONSTRUCTION_TABLE'?'施工记录':id==='INSPECTION'?'巡检记录':id==='ACCEPTANCE'?'工程验收 · 现场记录':'';
+  const title=styleTitle(cfg,id);
   const inkWidth=(text:string,font:number,bold:boolean=false):number=>{ctx.font=`${bold?'bold':'normal'} ${font}px ${fontFamily(cfg.fontId)}`;let width=0;for(const part of text.split('\n'))width=Math.max(width,ctx.measureText(part).width);return width;};
   let naturalWidth=title?inkWidth(title,id==='INFO_BOARD'?32*base:size*1.12,true):0;
   for(let i=0;i<fields.length;i++){

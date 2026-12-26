@@ -1,4 +1,5 @@
 package com.sitecam.app.feature.gallery
+import androidx.core.graphics.createBitmap
 
 import android.content.Context
 import android.graphics.Bitmap
@@ -57,7 +58,7 @@ internal suspend fun createIssuePhotoShare(context: Context, source: Uri, issue:
     val directory = File(context.cacheDir, "issue-shares").apply { mkdirs() }
     val cutoff = System.currentTimeMillis() - 86_400_000L
     directory.listFiles()?.filter { it.lastModified() < cutoff }?.forEach { it.delete() }
-    val output = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+    val output = createBitmap(width, height, Bitmap.Config.ARGB_8888)
     var file: File? = null
     try {
         val canvas = Canvas(output)

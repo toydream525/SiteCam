@@ -1,5 +1,7 @@
 package com.sitecam.app.feature.annotation
 
+import androidx.core.graphics.toColorInt
+
 import androidx.compose.foundation.layout.heightIn
 
 import android.graphics.Paint
@@ -124,10 +126,10 @@ fun PhotoAnnotationScreen(
     var showUnsavedBackConfirm by remember { mutableStateOf(false) }
 
     var showCrop by remember { mutableStateOf(false) }
-    var cropLeft by remember { mutableStateOf(0f) }
-    var cropTop by remember { mutableStateOf(0f) }
-    var cropRight by remember { mutableStateOf(1f) }
-    var cropBottom by remember { mutableStateOf(1f) }
+    var cropLeft by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+    var cropTop by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+    var cropRight by remember { androidx.compose.runtime.mutableFloatStateOf(1f) }
+    var cropBottom by remember { androidx.compose.runtime.mutableFloatStateOf(1f) }
     val imageContentRect = remember(uiState.imageWidth, uiState.imageHeight, canvasSize) {
         if (uiState.imageWidth > 0 && uiState.imageHeight > 0 && canvasSize.width > 0 && canvasSize.height > 0) {
             ImageContentRect.forFit(
@@ -684,7 +686,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawAnnotationEleme
             )
             drawIntoCanvas { canvas ->
                 if (element.whiteboard) {
-                    val border = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.parseColor("#17212B"); style = Paint.Style.STROKE; strokeWidth = 2f }
+                    val border = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = "#17212B".toColorInt(); style = Paint.Style.STROKE; strokeWidth = 2f }
                     canvas.nativeCanvas.drawRoundRect(layout.bubbleRect.left, layout.bubbleRect.top, layout.bubbleRect.right, layout.bubbleRect.bottom, 4f, 4f, border)
                 }
                 val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {

@@ -1,5 +1,7 @@
 package com.sitecam.app.feature.gallery
 
+import androidx.core.net.toUri
+
 import android.content.Context
 import android.content.Intent
 import android.content.ClipData
@@ -149,7 +151,7 @@ class GalleryViewModel(private val appContainer: AppContainer, initialProjectId:
     private fun share(context: Context, items: List<MediaItemEntity>) {
         if(items.isEmpty() || busy.value) return
         runCatching {
-            val uris = ArrayList(items.map { Uri.parse(it.contentUri) })
+            val uris = ArrayList(items.map { it.contentUri.toUri() })
             val intent = Intent(if(items.size == 1) Intent.ACTION_SEND else Intent.ACTION_SEND_MULTIPLE).apply {
                 type = if(items.all { it.mediaType == "PHOTO" }) "image/*" else if(items.all { it.mediaType == "VIDEO" }) "video/*" else "*/*"
                 if(items.size == 1) putExtra(Intent.EXTRA_STREAM, uris.first()) else putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)

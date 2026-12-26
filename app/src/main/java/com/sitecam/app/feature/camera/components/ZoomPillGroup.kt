@@ -70,10 +70,10 @@ fun ZoomPillGroup(
 
     val scrollState = rememberScrollState()
     val itemBounds = remember { mutableStateMapOf<Float, ClosedFloatingPointRange<Float>>() }
-    var viewportWidth by remember { mutableStateOf(0) }
+    var viewportWidth by remember { androidx.compose.runtime.mutableIntStateOf(0) }
     // Bumped only when a measurement really changes, so the scroll-into-view effect settles after
     // one extra layout pass instead of running on every recomposition.
-    var measuredRevision by remember { mutableStateOf(0) }
+    var measuredRevision by remember { androidx.compose.runtime.mutableIntStateOf(0) }
 
     LaunchedEffect(selectedRatio, viewportWidth, measuredRevision) {
         val ratio = selectedRatio ?: return@LaunchedEffect

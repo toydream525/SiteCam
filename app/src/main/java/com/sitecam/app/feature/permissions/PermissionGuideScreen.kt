@@ -1,5 +1,7 @@
 package com.sitecam.app.feature.permissions
 
+import androidx.core.net.toUri
+
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
@@ -33,9 +35,9 @@ import kotlinx.coroutines.launch
 fun PermissionGuideScreen(
     preferences: OnboardingPreferences,
     requestedPermissions: Set<String>,
+    modifier: Modifier = Modifier,
     onInteractionStarted: () -> Unit = {},
     onContinue: () -> Unit,
-    modifier: Modifier = Modifier,
     management: Boolean = false
 ) {
     val context = LocalContext.current
@@ -83,7 +85,7 @@ fun PermissionGuideScreen(
 
     fun openSettings() {
         onInteractionStarted()
-        context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}")))
+        context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:${context.packageName}".toUri()))
     }
 
     /**

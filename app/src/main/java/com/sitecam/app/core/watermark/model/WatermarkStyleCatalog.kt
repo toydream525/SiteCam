@@ -4,6 +4,8 @@ data class WatermarkStyle(val id: String, val name: String, val description: Str
 
 /** Stable persisted identifiers; unknown historical styles render as CLASSIC. */
 object WatermarkStyleCatalog {
+    val defaultTitles = mapOf("INFO_BOARD" to "工程施工现场留档记录", "CONSTRUCTION_TABLE" to "施工记录", "INSPECTION" to "巡检记录", "ACCEPTANCE" to "工程验收 · 现场记录")
+    fun title(style: String, overrides: Map<String,String>): String? = defaultTitles[style]?.let { overrides[style] ?: it }?.takeIf { it.isNotBlank() }
     val styles: List<WatermarkStyle> = listOf(
         WatermarkStyle("CLASSIC", "经典工程水印", "深色信息卡，黄色工程标题与侧边线"),
         WatermarkStyle("MINIMAL", "极简水印", "紧凑轻底，简洁纵向文字"),

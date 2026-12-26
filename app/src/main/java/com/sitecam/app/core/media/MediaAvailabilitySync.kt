@@ -1,5 +1,7 @@
 package com.sitecam.app.core.media
 
+import androidx.core.net.toUri
+
 import android.content.Context
 import android.database.ContentObserver
 import android.net.Uri
@@ -27,7 +29,7 @@ class MediaAvailabilitySync(private val context: Context, private val database: 
     override fun onStart(owner: LifecycleOwner) {
         val queue = Channel<Unit>(Channel.CONFLATED)
         requests = queue
-        runCatching { context.contentResolver.registerContentObserver(Uri.parse("content://media"), true, observer) }
+        runCatching { context.contentResolver.registerContentObserver("content://media".toUri(), true, observer) }
         owner.lifecycleScope.launch {
             for (request in queue) {
                 try { reconcile() }
@@ -47,7 +49,7 @@ class MediaAvailabilitySync(private val context: Context, private val database: 
         MediaOperationCoordinator.withExclusive {
             database.mediaItemDao().getMediaForAvailabilitySync().forEach { item ->
                 if (item.processingStatus == "PROCESSING") return@forEach
-                val available = queryAvailability(Uri.parse(item.contentUri)) ?: return@forEach
+                val available = queryAvailability(item.contentUri.toUri()) ?: return@forEach
                 if (item.isUnavailable == available) {
                     database.mediaItemDao().setUnavailable(item.id, item.contentUri, !available)
                 }

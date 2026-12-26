@@ -1,4 +1,5 @@
 package com.sitecam.app.feature.projects
+import androidx.core.content.edit
 
 import android.content.Context
 import android.content.Intent
@@ -162,20 +163,20 @@ class ProjectViewModel(
     fun setArchiveFilter(value: String) { browser.value = browser.value.copy(archive = value, checked = emptySet()) }
     fun setSort(sort: ProjectSort, ascending: Boolean) {
         browser.value = browser.value.copy(sort = sort, ascending = ascending)
-        browserPrefs.edit().putString("sort", sort.name).putBoolean("ascending", ascending).apply()
+        browserPrefs.edit { putString("sort", sort.name); putBoolean("ascending", ascending) }
     }
     fun toggleChecked(id: Long) { val ids = browser.value.checked; browser.value = browser.value.copy(checked = if(id in ids) ids - id else ids + id) }
     fun selectAll() { browser.value = browser.value.copy(checked = uiState.value.projects.map { it.project.id }.toSet()) }
     fun clearSelection() { browser.value = browser.value.copy(checked = emptySet()) }
 
-    fun editProject(project: ProjectEntity, name: String, route: String, category: String, address: String, description: String) {
-        if(name.isBlank()) return
+    fun editProject(project: ProjectEntity, name: String, route: String, category: String, address: String, description: String, completed: (Boolean) -> Unit) {
+        if(name.isBlank()) { completed(false); return }
         viewModelScope.launch {
             runCatching {
                 val current = appContainer.database.projectDao().getProjectById(project.id) ?: error("工程已删除")
                 appContainer.database.projectDao().updateProject(current.copy(name = name.trim(), routeName = route.trim(),
                     categoryName = category, address = address.trim(), description = description.trim(), updatedAt = System.currentTimeMillis()))
-            }.onFailure { _toastEvent.emit("编辑失败：${it.message}") }
+            }.onFailure { _toastEvent.emit("编辑失败：${it.message}") }.also { completed(it.isSuccess) }
         }
     }
 
@@ -307,10 +308,10 @@ class ProjectViewModel(
                     ascending = false,
                     checked = emptySet()
                 )
-                browserPrefs.edit()
-                    .putString("sort", ProjectSort.CREATED.name)
-                    .putBoolean("ascending", false)
-                    .apply()
+                browserPrefs.edit {
+                    putString("sort", ProjectSort.CREATED.name)
+                    putBoolean("ascending", false)
+                }
                 val switched = if (!selectForCapture) true else try {
                     appContainer.captureOperationCoordinator.withAllProjectsIdle {
                         appContainer.settingsDataStore.setSelectedProjectIdAndRecordRecent(newId)

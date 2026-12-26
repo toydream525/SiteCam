@@ -1,3 +1,5 @@
+import { CameraMetadataQuality, preferCameraMetadata } from './CameraCapability';
+import { GravityPhotoOrientation, decidePhotoRotation, PhotoFrameDecision } from './PhotoOrientation';
 import { sensor } from '@kit.SensorServiceKit';
 import { camera } from '@kit.CameraKit';
 import { media } from '@kit.MediaKit';
@@ -115,6 +117,7 @@ export class CameraService {
   private shortExposureActive:boolean=false;
   private previousGravity: sensor.GravityResponse | undefined = undefined;
   private motionAt: number = 0;
+  private readonly photoGravity:GravityPhotoOrientation=new GravityPhotoOrientation();
   private watchingGravity: boolean = false;
   private sceneIso: number = 0;
   private readonly onGravity = (value: sensor.GravityResponse): void => {
@@ -123,6 +126,7 @@ export class CameraService {
       this.motionAt = Date.now();
     }
     this.previousGravity = value;
+    this.photoGravity.update(value.x,value.y,value.z,Date.now());
   };
   smartQualityNeedsSmallerFrame(): boolean {
     return this.lowLightFallback || this.sceneIso >= 800 || Date.now() - this.motionAt < 1500;
@@ -206,14 +210,34 @@ export class CameraService {
     this.scheduleDiagnosticsWrite();
   }
   private discoverPublicDevices(): camera.CameraDevice[] {
-    const devices=this.manager.getSupportedCameras().slice();
-    const append=(device:camera.CameraDevice):void=>{if(device&&!devices.some((known:camera.CameraDevice)=>known.cameraId===device.cameraId))devices.push(device);};
+    const devices:camera.CameraDevice[]=[];
+    const append=(device:camera.CameraDevice):void=>{
+      if(!device)return;
+      const index=devices.findIndex((known:camera.CameraDevice)=>known.cameraId===device.cameraId);
+      if(index<0){devices.push(device);return;}
+      // Keep one selectable device per ID, preferring richer public metadata.
+      const quality=(d:camera.CameraDevice):CameraMetadataQuality=>{
+        const q=new CameraMetadataQuality();
+        q.explicitType=d.cameraType===camera.CameraType.CAMERA_TYPE_WIDE_ANGLE||d.cameraType===camera.CameraType.CAMERA_TYPE_ULTRA_WIDE||d.cameraType===camera.CameraType.CAMERA_TYPE_TELEPHOTO;
+        if(this.sdkApiVersion>=24){
+          try{q.logical=d.isLogicalCamera===true;}catch(e){}
+          try{q.members=d.constituentCameraDevices?.length||0;}catch(e){}
+          try{q.equivalentCount=(d.lensEquivalentFocalLength||[]).filter((n:number)=>Number.isFinite(n)&&n>0).length;}catch(e){}
+        }
+        return q;
+      };
+      if(preferCameraMetadata(quality(device),quality(devices[index])))devices[index]=device;
+    };
+    for(const device of this.manager.getSupportedCameras())append(device);
     const types:camera.CameraType[]=[camera.CameraType.CAMERA_TYPE_WIDE_ANGLE,camera.CameraType.CAMERA_TYPE_ULTRA_WIDE,camera.CameraType.CAMERA_TYPE_TELEPHOTO];
     for(const position of [camera.CameraPosition.CAMERA_POSITION_BACK,camera.CameraPosition.CAMERA_POSITION_FRONT]){
       if(this.sdkApiVersion>=23){
         try{for(const device of this.manager.getCameraDevices(position,types,camera.ConnectionType.CAMERA_CONNECTION_BUILT_IN)||[])append(device);}catch(e){console.info('SITECAM_EXTRA_CAMERAS '+String(e));}
-      }else if(this.sdkApiVersion>=18){
-        for(const type of types){try{append(this.manager.getCameraDevice(position,type));}catch(e){console.info('SITECAM_EXTRA_CAMERA '+String(e));}}
+      }
+      if(this.sdkApiVersion>=18){
+        for(const type of types){
+          try{append(this.manager.getCameraDevice(position,type));}catch(e){console.info('SITECAM_EXTRA_CAMERA '+String(e));}
+        }
       }
     }
     return devices;
@@ -513,7 +537,20 @@ export class CameraService {
   previewIsMirrored():boolean{return this.devices[this.index]?.cameraPosition===camera.CameraPosition.CAMERA_POSITION_FRONT;}
   getActualPreviewRotation(): number { return this.previewRotation; }
   orientPreview(displayRotation: number): void {if(!this.preview||displayRotation===this.displayRotation)return;const rotation=this.preview.getPreviewRotation(displayRotation);console.info(`SITECAM_PREVIEW_ROTATION_UPDATE display=${displayRotation} result=${String(rotation)}`);if(rotation===undefined){console.warn('SITECAM_PREVIEW_ROTATION_UNAVAILABLE');return;}this.preview.setPreviewRotation(rotation,true);this.previewRotation=rotation;this.displayRotation=displayRotation;}
-  photoRotation(deviceDegrees: number): number {const rotation=this.photo?.getPhotoRotation(deviceDegrees);console.info(`SITECAM_PHOTO_ROTATION device=${deviceDegrees} result=${String(rotation)}`);return rotation===undefined?0:rotation;}
+  photoRotation(deviceDegrees:number):number {
+    return this.photoFrameDecision(deviceDegrees,deviceDegrees,true).rotation;
+  }
+  photoFrameDecision(displayDegrees:number,deviceDegrees:number,auto:boolean):PhotoFrameDecision {
+    const gravity=this.photoGravity.current(Date.now());
+    const decision=decidePhotoRotation(this.sdkApiVersion,auto,deviceDegrees,gravity,
+      ()=>this.photo?.getPhotoRotation(),(angle:number)=>this.photo?.getPhotoRotation(angle));
+    const frame=new PhotoFrameDecision();
+    frame.rotation=decision.rotation;
+    frame.scene=auto&&gravity>=0?gravity:displayDegrees;
+    console.info('SITECAM_PHOTO_ROTATION source='+decision.source+' gravity='+gravity+
+      ' device='+decision.device+' result='+decision.rotation);
+    return frame;
+  }
   private readZoomRatio(): number|null {
     if(!this.session)return null;
     try {
@@ -817,7 +854,7 @@ export class CameraService {
   // Session-scoped lens exclusions are dropped here, on the real teardown.
   // closeNow() also runs as the reopen step inside open(), so clearing there
   // would erase a just-recorded failure before the recovery open.
-  async close():Promise<void>{this.lifecycleGeneration++;this.invalidatePhoto(new Error('相机已关闭'));for(let i=0;i<this.lensSessionUnusable.length;i++)this.lensSessionUnusable[i]=false;await this.enqueueLifecycle(()=>this.closeNow());}
+  async close():Promise<void>{this.photoGravity.reset();this.lifecycleGeneration++;this.invalidatePhoto(new Error('相机已关闭'));for(let i=0;i<this.lensSessionUnusable.length;i++)this.lensSessionUnusable[i]=false;await this.enqueueLifecycle(()=>this.closeNow());this.photoGravity.reset();}
   private async closeNow():Promise<void>{
     if (this.watchingGravity) {
       try { sensor.off(sensor.SensorId.GRAVITY, this.onGravity); } catch (_) {}

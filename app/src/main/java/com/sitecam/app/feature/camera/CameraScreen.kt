@@ -1,5 +1,7 @@
 package com.sitecam.app.feature.camera
 
+import androidx.core.net.toUri
+
 import com.sitecam.app.feature.permissions.PermissionAccess
 import com.sitecam.app.feature.onboarding.OnboardingPreferences
 import androidx.compose.runtime.rememberCoroutineScope
@@ -166,10 +168,10 @@ fun CameraScreen(
     var newProjectName by remember { mutableStateOf("") }
     var addressRefreshNeedsFallback by remember { mutableStateOf(false) }
     var showAddressMoreMenu by remember { mutableStateOf(false) }
-    var shutterFlashToken by remember { mutableStateOf(0L) }
-    var photoSaveAnimationToken by remember { mutableStateOf(0L) }
+    var shutterFlashToken by remember { androidx.compose.runtime.mutableLongStateOf(0L) }
+    var photoSaveAnimationToken by remember { androidx.compose.runtime.mutableLongStateOf(0L) }
     val previewFlashAlpha = remember { Animatable(0f) }
-    var saveNoticeToken by remember { mutableStateOf(0L) }
+    var saveNoticeToken by remember { androidx.compose.runtime.mutableLongStateOf(0L) }
     var showSaveNotice by remember { mutableStateOf(false) }
     LaunchedEffect(saveNoticeToken) {
         if (saveNoticeToken == 0L) return@LaunchedEffect
@@ -311,7 +313,7 @@ fun CameraScreen(
     }
 
     fun openPermissionSettings() {
-        context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}")))
+        context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:${context.packageName}".toUri()))
     }
 
     fun handleAddressRefreshTap() {
@@ -561,7 +563,7 @@ fun CameraScreen(
 
     var focusPosition by remember { mutableStateOf<Offset?>(null) }
     var focusResult by remember { mutableStateOf<Boolean?>(null) }
-    var focusRequest by remember { mutableStateOf(0) }
+    var focusRequest by remember { androidx.compose.runtime.mutableIntStateOf(0) }
     var showLensPicker by remember { mutableStateOf(false) }
     val currentCameraUiState by rememberUpdatedState(uiState)
     var previewViewRef by remember { mutableStateOf<PreviewView?>(null) }
@@ -726,6 +728,7 @@ fun CameraScreen(
         }
 
         LaunchedEffect(uiState.captureOrientation, uiState.orientationDegrees, previewViewRef, isCaptureBusy, isLandscape, localView.display?.rotation) {
+            viewModel.updateCaptureWindowRotation(isLandscape, localView.display?.rotation ?: Surface.ROTATION_0)
             if (!isCaptureBusy) {
                 previewViewRef?.let {
                     val targetRotation = if (uiState.captureOrientation == com.sitecam.app.core.camera.CaptureOrientation.AUTO) {
@@ -1175,6 +1178,8 @@ fun CameraScreen(
                 previewData = uiState.watermarkData,
                 addressParts = uiState.addressParts,
                 onAddressPartToggle = viewModel::toggleAddressPart,
+                onPresentationChange = viewModel::updatePresentation,
+                onTimePartToggle = viewModel::toggleTimePart,
                 onDismissRequest = { showQuickWatermarkSheet = false },
                 onFieldValueChange = { fieldId, newVal ->
                     viewModel.updateWatermarkFieldValue(fieldId, newVal)

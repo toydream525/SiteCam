@@ -81,7 +81,8 @@ class PhotoImportController(private val container: AppContainer, private val sco
                 val overrides = fields.systemValueOverrides - setOf(BuiltInWatermarkFieldKeys.DATE_TIME, BuiltInWatermarkFieldKeys.ADDRESS,
                     BuiltInWatermarkFieldKeys.GPS, BuiltInWatermarkFieldKeys.ELEVATION)
                 val labels = fields.fieldLabels + (BuiltInWatermarkFieldKeys.DATE_TIME to if (metadata.captureTimestamp == null) "导入时间" else "拍摄时间")
-                val data = WatermarkData(projectName = project.name, categoryName = project.categoryName,
+                val presentation = container.settingsDataStore.presentation(template?.id ?: 0L).first()
+                val data = WatermarkData(styleTitles = presentation.titles, timeMask = presentation.timeMask, projectName = project.name, categoryName = project.categoryName,
                     captureTimestamp = timestamp, locationStatus = "UNAVAILABLE", addressText = "", userName = fields.userName,
                     enabledSystemFields = fields.enabledSystemFields, systemValueOverrides = overrides, customFields = customFields,
                     fieldLabels = labels, fieldOrder = fields.fieldOrder, styleType = template?.styleType ?: "CLASSIC",

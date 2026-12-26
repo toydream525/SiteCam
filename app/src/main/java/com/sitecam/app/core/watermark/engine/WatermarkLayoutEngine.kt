@@ -1,5 +1,7 @@
 package com.sitecam.app.core.watermark.engine
 
+import androidx.core.graphics.toColorInt
+
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
@@ -17,7 +19,7 @@ data class WatermarkDecoration(val rect: RectF, val color: Int)
 data class WatermarkLayoutResult(
     val cardRect: RectF, val accentBarRect: RectF?, val headerRect: RectF?,
     val lines: List<WatermarkTextLine>, val cardColor: Int,
-    val accentColor: Int = Color.parseColor("#FFB300"), val opacity: Float,
+    val accentColor: Int = "#FFB300".toColorInt(), val opacity: Float,
     val decorations: List<WatermarkDecoration> = emptyList(), val cornerRadius: Float = 0f,
     val fontId: String = ""
 )
@@ -37,7 +39,7 @@ object WatermarkLayoutEngine {
      */
     private const val MIN_SCALE = .4f
     private data class Field(val key: String, val label: String, val value: String)
-    private fun color(hex: String) = Color.parseColor(hex)
+    private fun color(hex: String) = hex.toColorInt()
     fun measureStringWidth(text: String, textSize: Float): Float = watermarkPaint(textSize).measureText(text)
 
     fun calculateLayout(canvasWidth: Float, canvasHeight: Float, data: WatermarkData): WatermarkLayoutResult {
@@ -79,11 +81,7 @@ object WatermarkLayoutEngine {
         })
         val foreground = if(light) color("#172D42") else Color.WHITE
         val labelColor = if(light) color("#315776") else color("#CFD8DC")
-        val title = when(style) {
-            "INFO_BOARD" -> "工程施工现场留档记录"; "CONSTRUCTION_TABLE" -> "施工记录"
-            "INSPECTION" -> "巡检记录"; "ACCEPTANCE" -> "工程验收 · 现场记录"
-            else -> null
-        }
+        val title = com.sitecam.app.core.watermark.model.WatermarkStyleCatalog.title(style, data.styleTitles)
         fun build(scale: Float): WatermarkLayoutResult {
             val s = base * scale
             val legacy = style in setOf("CLASSIC", "MINIMAL", "INFO_BOARD")
@@ -218,7 +216,7 @@ object WatermarkLayoutEngine {
                 if(style == "CLASSIC") shifted(RectF(0f,0f,5f*s,cardHeight)) else null,
                 headerBottom?.let { shifted(RectF(0f,0f,cardWidth,it)) },
                 lines.map { line ->
-                    val customColor = data.textColor?.let { runCatching { Color.parseColor(it) }.getOrNull() }
+                    val customColor = data.textColor?.let { runCatching { it.toColorInt() }.getOrNull() }
                     line.copy(x=line.x+x,y=line.y+top,textColor=customColor ?: line.textColor,labelColor=customColor ?: line.labelColor)
                 },
                 bg,accent,opacity,

@@ -4,6 +4,13 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class AddressPartsTest {
+    @Test fun missingStructureNeverRestoresHiddenAddress() {
+        val full = "吉林省长春市朝阳区施工现场"
+        assertEquals(full, selectAddressParts(full, 15, null))
+        assertEquals("", selectAddressParts(full, 0, null))
+        assertEquals("", selectAddressParts(full, 8, null))
+        assertEquals("施工现场", selectAddressParts(full, 8, AddressParts("吉林省", "长春市", "朝阳区", "施工现场")))
+    }
     @Test fun selectsEachPartIndependently() {
         val parts = AddressParts("吉林省", "长春市", "朝阳区", "施工现场")
         listOf("吉林省", "长春市", "朝阳区", "施工现场").forEachIndexed { i, expected ->

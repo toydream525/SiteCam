@@ -2,6 +2,8 @@
 
 package com.sitecam.app.feature.camera
 
+import androidx.core.net.toUri
+
 import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
@@ -80,6 +82,7 @@ data class CameraUiState(
     val addressParts: Int = 15,
     val currentLocation: SiteLocation? = null,
     val currentAddress: String = "",
+    val selectedAutomaticAddress: String = "",
     val addressRefreshState: String = "IDLE", // IDLE, REFRESHING, FAILED_*
     val cameraCapability: CameraCapability = CameraCapability(),
     val currentZoomRatio: Float = 1.0f,
@@ -120,6 +123,11 @@ class CameraViewModel(
 
     val cameraManager: CameraManager = appContainer.cameraManager
     val orientationManager: OrientationManager = appContainer.orientationManager
+    @Volatile private var captureWindowRotation = false to android.view.Surface.ROTATION_0
+
+    fun updateCaptureWindowRotation(isLandscape: Boolean, displayRotation: Int) {
+        captureWindowRotation = isLandscape to displayRotation
+    }
 
     private val _uiEvents = MutableSharedFlow<CameraUiEvent>()
     val uiEvents: SharedFlow<CameraUiEvent> = _uiEvents.asSharedFlow()
@@ -196,7 +204,7 @@ class CameraViewModel(
         val fresh = LocationFreshness.isFresh(location, now)
         val address = resolveWatermarkAddress(
             manualAddress = state.currentProject?.address,
-            automaticAddress = state.currentAddress,
+            automaticAddress = state.watermarkData.addressText,
             locationIsFresh = fresh
         )
         return if (fresh && location != null) {
@@ -243,7 +251,9 @@ class CameraViewModel(
             _weather,
             _activeTemplate.flatMapLatest { template ->
                 val id = template?.id ?: 0L
-                appContainer.settingsDataStore.addressParts(id).map { id to it }
+                combine(appContainer.settingsDataStore.addressParts(id), appContainer.settingsDataStore.presentation(id)) { mask, presentation ->
+                    Triple(id, mask, presentation)
+                }
             }
         ) as List<Flow<Any?>>
     ) { array ->
@@ -278,7 +288,7 @@ class CameraViewModel(
             ?.takeIf { it.matches(location) && locationIsFresh }
             ?.text
             .orEmpty()
-        val addressSelection = array[24] as? Pair<*, *>
+        val addressSelection = array[24] as? Triple<*, *, *>
         val addressParts = (addressSelection?.second as? Int).takeIf { addressSelection?.first == (template?.id ?: 0L) }
         val selectedAutomaticAddress = if (addressParts == null) "" else appContainer.reverseGeocoder.selectedAddress(automaticAddress, addressParts)
         val watermarkAddress = resolveWatermarkAddress(
@@ -287,7 +297,9 @@ class CameraViewModel(
             locationIsFresh = locationIsFresh
         )
 
+        val presentation = (addressSelection?.third as? com.sitecam.app.core.watermark.model.WatermarkPresentation).takeIf { addressSelection?.first == (template?.id ?: 0L) } ?: com.sitecam.app.core.watermark.model.WatermarkPresentation()
         val watermarkData = WatermarkData(
+            styleTitles = presentation.titles, timeMask = presentation.timeMask,
             projectName = project?.name ?: "请选择工程包",
             categoryName = project?.categoryName ?: "",
             captureTimestamp = clockTick,
@@ -320,7 +332,8 @@ class CameraViewModel(
             watermarkData = watermarkData,
             addressParts = addressParts ?: 15,
             currentLocation = location,
-            currentAddress = selectedAutomaticAddress,
+            currentAddress = automaticAddress,
+            selectedAutomaticAddress = selectedAutomaticAddress,
             addressRefreshState = addressRefreshState,
             cameraCapability = capability,
             currentZoomRatio = zoomRatio,
@@ -833,6 +846,16 @@ class CameraViewModel(
         appContainer.watermarkTemplateMutations.width(id, ratio)
     }
 
+    fun toggleTimePart(bit: Int) {
+        val id = _activeTemplate.value?.id ?: return
+        viewModelScope.launch { appContainer.settingsDataStore.toggleTimePart(id, bit) }
+    }
+
+    fun updatePresentation(style: String?, title: String?) {
+        val id = _activeTemplate.value?.id ?: return
+        viewModelScope.launch { appContainer.settingsDataStore.updatePresentation(id, style, title) }
+    }
+
     fun toggleAddressPart(index: Int) {
         val templateId = uiState.value.activeTemplate?.id ?: return
         viewModelScope.launch { appContainer.settingsDataStore.toggleAddressPart(templateId, index) }
@@ -1065,7 +1088,7 @@ class CameraViewModel(
                         val metadata = appContainer.mediaStoreManager.inspectRecordedVideo(record.file)
                         val restored = pendingVideoStore.publish(record, metadata)
                         recovered++
-                        if (record.quickIssueMode) _uiEvents.emit(CameraUiEvent.QuickIssuePrompt(restored.id, Uri.parse(restored.contentUri)))
+                        if (record.quickIssueMode) _uiEvents.emit(CameraUiEvent.QuickIssuePrompt(restored.id, restored.contentUri.toUri()))
                     } catch (cancelled: CancellationException) { throw cancelled }
                     catch (_: Exception) { /* Keep the source and frozen manifest for the next resume. */ }
                 }
@@ -1153,7 +1176,7 @@ class CameraViewModel(
         }
     }
 
-    private data class PhotoFrame(val bitmap: Bitmap, val rotation: Int, val surfaceRotation: Int,
+    private data class PhotoFrame(val bitmap: Bitmap, val rotation: Int, val surfaceRotation: Int, val project: ProjectEntity,
         val timestamp: Long, val location: CaptureLocation, val watermark: WatermarkData, val mirrored: Boolean,
         val saveOriginal: Boolean)
 
@@ -1193,17 +1216,29 @@ class CameraViewModel(
                     capture = {
                         val timestamp = System.currentTimeMillis()
                         val current = uiState.value
-                        val location = freshLocation(current, timestamp)
-                        val watermark = current.watermarkData.copy(captureTimestamp = timestamp,
+                        val liveProject = appContainer.database.projectDao().getProjectById(project.id)
+                            ?: error("工程已删除")
+                        check(!liveProject.isArchived && !liveProject.isCaptureLocked) { "工程已锁定或归档" }
+                        val location = freshLocation(current, timestamp).let { fix ->
+                            fix.copy(address = resolveWatermarkAddress(liveProject.address,
+                                current.selectedAutomaticAddress, fix.status == "FRESH"))
+                        }
+                        val watermark = current.watermarkData.copy(projectName = liveProject.name,
+                            categoryName = liveProject.categoryName, captureTimestamp = timestamp,
                             captureTimeZoneId = java.util.TimeZone.getDefault().id,
                             latitude = location.latitude, longitude = location.longitude,
                             altitude = location.altitude, addressText = location.address, locationStatus = location.status)
-                        val rotation = cameraManager.currentTargetRotation()
+                        val (windowIsLandscape, displayRotation) = captureWindowRotation
+                        val sensorDegrees = orientationManager.orientationDegrees.value
+                        val rotation = if (current.captureOrientation == com.sitecam.app.core.camera.CaptureOrientation.AUTO)
+                            com.sitecam.app.core.camera.resolveCameraTargetRotation(sensorDegrees, windowIsLandscape, displayRotation)
+                        else current.captureOrientation.targetRotation(sensorDegrees)
+                        val mirrored = cameraManager.previewIsMirrored()
                         val capture = cameraManager.capturePhoto(rotation)
-                        PhotoFrame(capture.bitmap, capture.rotation, rotation, timestamp, location, watermark,
-                            cameraManager.previewIsMirrored(), original)
+                        PhotoFrame(capture.bitmap, capture.rotation, rotation, liveProject, timestamp, location, watermark,
+                            mirrored, original)
                     },
-                    save = { frame -> lastSaved = savePhotoFrame(frame, project, profile, gallery, pattern, quickIssue, burst) },
+                    save = { frame -> lastSaved = savePhotoFrame(frame, frame.project, profile, gallery, pattern, quickIssue, burst) },
                     discard = { frame -> if (!frame.bitmap.isRecycled) frame.bitmap.recycle() }
                 )
                 if (burst && saved > 0) _uiEvents.emit(CameraUiEvent.ShowToast("连拍已保存 $saved 张"))

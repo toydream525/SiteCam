@@ -60,6 +60,9 @@ fun WatermarkCustomizationScreen(viewModel: WatermarkEditorViewModel, onNavigate
                                 if (field.fieldKey == "ADDRESS") {
                                     AddressPartChoices(state.addressParts, viewModel::toggleAddressPart)
                                 }
+                                if (field.fieldKey == "DATE_TIME") {
+                                    CaptureTimeChoices(state.previewData.timeMask, viewModel::toggleTimePart)
+                                }
                             }
                         }
                     }
@@ -69,6 +72,7 @@ fun WatermarkCustomizationScreen(viewModel: WatermarkEditorViewModel, onNavigate
                     }
                 }
                 "字段" -> {
+                    PresentationControls(state.previewData, state.template?.id, viewModel::updatePresentation)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         TextButton(onClick = viewModel::restoreFieldPresentation) { Icon(Icons.Default.RestartAlt, null); Text("恢复默认") }
                         TextButton(onClick = { adding = true }) { Icon(Icons.Default.Add, null); Text("新增字段") }
@@ -80,6 +84,9 @@ fun WatermarkCustomizationScreen(viewModel: WatermarkEditorViewModel, onNavigate
                                     Text(field.label, Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
                                     IconButton(onClick = { editing = field }) { Icon(Icons.Default.Edit, "编辑 ${field.label}") }
                                     Switch(field.isEnabled, { viewModel.toggleField(field) })
+                                }
+                                if (field.fieldKey == "DATE_TIME") {
+                                    CaptureTimeChoices(state.previewData.timeMask, viewModel::toggleTimePart)
                                 }
                                 Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
                                     IconButton(onClick = { viewModel.moveFieldUp(index) }, enabled = index > 0) { Icon(Icons.Default.ArrowUpward, "上移 ${field.label}") }

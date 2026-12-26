@@ -23,12 +23,15 @@ data class AddressParts(val province: String, val city: String, val district: St
         .distinct().joinToString("")
 }
 
+internal fun selectAddressParts(text: String, mask: Int, parts: AddressParts?): String =
+    when (mask and 15) { 0 -> ""; 15 -> text; else -> parts?.select(mask) ?: "" }
+
 class ReverseGeocoder(private val context: Context) {
     private val partsByText = object : LinkedHashMap<String, AddressParts>(16, .75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, AddressParts>) = size > MAX_CACHE_ENTRIES
     }
     fun selectedAddress(text: String, mask: Int): String = synchronized(cacheLock) {
-        if (mask == 15) text else partsByText[text]?.select(mask) ?: text
+        selectAddressParts(text, mask, partsByText[text])
     }
 
 

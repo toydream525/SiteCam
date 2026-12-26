@@ -11,7 +11,7 @@
 </p>
 
 <p>
-  <a href="https://github.com/toydream525/SiteCam/releases/tag/v0.5.0"><img src="https://img.shields.io/badge/Release-v0.5.0-blue.svg?style=flat-square" alt="Release v0.5.0" /></a>
+  <a href="https://github.com/toydream525/SiteCam/releases/tag/v0.5.1"><img src="https://img.shields.io/badge/Release-v0.5.1-blue.svg?style=flat-square" alt="Release v0.5.1" /></a>
   <img src="https://img.shields.io/badge/Android-8.0%2B-3DDC84.svg?style=flat-square&logo=android&logoColor=white" alt="Android 8.0+" />
   <img src="https://img.shields.io/badge/HarmonyOS-Native%20Beta-0A59F7.svg?style=flat-square" alt="HarmonyOS Native" />
   <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-green.svg?style=flat-square" alt="License: MIT" /></a>
@@ -19,7 +19,7 @@
 </p>
 
 <p>
-  <a href="https://github.com/toydream525/SiteCam/releases/download/v0.5.0/SiteCam-0.5.0-Android-Release.apk"><strong>⬇️ 下载安卓版 (推荐)</strong></a> &nbsp;·&nbsp;
+  <a href="https://github.com/toydream525/SiteCam/releases/download/v0.5.1/SiteCam-0.5.1-Android-Release.apk"><strong>⬇️ 下载安卓版 (推荐)</strong></a> &nbsp;·&nbsp;
   <a href="appmarket://details?id=com.sitecam.app">🌸 华为应用市场 (鸿蒙版)</a> &nbsp;·&nbsp;
   <a href="https://yuriaqua.com/sitecam/">🌐 项目官网</a> &nbsp;·&nbsp;
   <a href="./docs/USER_GUIDE.md">📖 使用说明</a> &nbsp;·&nbsp;
@@ -32,7 +32,7 @@
 
 ## ✨ 界面与功能示意
 
-工程现场的拍摄记录、水印定制、问题跟进与资料交付。当前公开版本为 **v0.5.0**，已优化折叠屏、阔直屏与平板适配（beta），并推出鸿蒙原生版。
+工程现场的拍摄记录、水印定制、问题跟进与资料交付。当前公开版本为 **v0.5.1**，已优化折叠屏、阔直屏与平板适配（beta），并推出鸿蒙原生版。
 
 <table>
   <tr>
@@ -82,8 +82,8 @@
 
 | 设备平台 | 当前状态 | 获取方式 |
 | :--- | :--- | :--- |
-| **🤖 Android 手机 / 平板** | **v0.5.0 正式可用**（Android 8.0+） | [下载 Release APK](https://github.com/toydream525/SiteCam/releases/download/v0.5.0/SiteCam-0.5.0-Android-Release.apk) |
-| **🌸 HarmonyOS 手机 / 平板** | **v0.5.0 原生版**（商店新版本以审核进度为准） | [华为应用市场直接下载](appmarket://details?id=com.sitecam.app) · [未签名 HAP](https://github.com/toydream525/SiteCam/releases/download/v0.5.0/SiteCam-0.5.0-HarmonyOS-Release-Unsigned.hap) · [签名说明](harmonyos/README.md) |
+| **🤖 Android 手机 / 平板** | **v0.5.1 正式可用**（Android 8.0+） | [下载 Release APK](https://github.com/toydream525/SiteCam/releases/download/v0.5.1/SiteCam-0.5.1-Android-Release.apk) |
+| **🌸 HarmonyOS 手机 / 平板** | **v0.5.1 原生版**（商店新版本以审核进度为准） | [华为应用市场直接下载](appmarket://details?id=com.sitecam.app) · [未签名 HAP](https://github.com/toydream525/SiteCam/releases/download/v0.5.1/SiteCam-0.5.1-HarmonyOS-Release-Unsigned.hap) · [签名说明](harmonyos/README.md) |
 | **🍎 iPhone / iPad** | 开发中，暂无安装包 | — |
 
 > [!NOTE]
@@ -100,15 +100,13 @@
 
 ---
 
-## 🆕 最近更新（v0.5.0）
+## 🆕 最近更新（v0.5.1）
 
-- 新增智能画质默认档位并优化远距离文字拍摄清晰度（issue#16）。
-- 支持地点水印按省、市、区县、具体地点独立选择（issue#17）。
-- 支持完全透明的水印背景（issue#18）。
-- 修复录像约 1 分钟自动结束的问题，支持长时间连续录像。
-- 优化多机型真实镜头变焦直达与拍照工具栏显示效果。
-- 修复鸿蒙工程编辑后水印未立即刷新的问题，并完善多形态界面适配。
-- 重做四步功能指引，并在设置中新增检查更新入口。
+- 支持分别修改四种水印样式的标题，留空隐藏。
+- 支持分别显示拍摄年份、月日、时分和秒。
+- 修复鸿蒙自动旋转拍照时照片可能倒置的问题。
+- 修复工程编辑保存后内容未立即刷新的问题。
+- 修复地点筛选可能显示未选地址部分的问题。
 
 👉 [查看完整更新日志](CHANGELOG.md) · [反馈问题 / 提建议](https://github.com/toydream525/SiteCam/issues)
 

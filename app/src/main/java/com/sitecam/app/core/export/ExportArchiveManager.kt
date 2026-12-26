@@ -34,7 +34,7 @@ fun ExportArchiveManager(onDismiss: () -> Unit) {
     val repository = remember(context) { ExportArchiveRepository(context) }
     val scope = rememberCoroutineScope()
     var files by remember { mutableStateOf(emptyList<ExportArchive>()) }
-    var selected by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
+    var selected by rememberSaveable { mutableStateOf<List<String>>(emptyList()) }
     var loading by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     fun message(value: String) { Toast.makeText(context, value, Toast.LENGTH_LONG).show() }

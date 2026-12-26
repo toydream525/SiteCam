@@ -45,8 +45,9 @@ private val groups = listOf("拍摄与保存", "水印", "权限与隐私", "外
 
 @Composable
 fun SettingsScreen(viewModel: SettingsViewModel, onNavigateBack: () -> Unit,
+    modifier: Modifier = Modifier,
     onNavigateToWatermarkEditor: (Long) -> Unit = {}, onNavigateToHelp: () -> Unit = {},
-    onNavigateToPermissions: () -> Unit = {}, modifier: Modifier = Modifier) {
+    onNavigateToPermissions: () -> Unit = {}) {
     val context = LocalContext.current
     LaunchedEffect(viewModel) {
         viewModel.messages.collect { message ->

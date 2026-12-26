@@ -1,5 +1,7 @@
 package com.sitecam.app.core.weather
 
+import androidx.core.net.toUri
+
 import android.content.Context
 import android.content.pm.PackageManager
 import android.location.Location
@@ -31,7 +33,7 @@ class SystemWeatherReader(private val context: Context) {
                 (android.content.pm.ApplicationInfo.FLAG_SYSTEM or android.content.pm.ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) == 0) return@withContext null
             val permission = provider.readPermission
             if (!permission.isNullOrEmpty() && context.checkSelfPermission(permission) != PackageManager.PERMISSION_GRANTED) return@withContext null
-            context.contentResolver.query(Uri.parse("content://weather/actualWeatherData/2"),
+            context.contentResolver.query("content://weather/actualWeatherData/2".toUri(),
                 arrayOf("description", "temperature", "city_name", "city_id", "publish_time"), null, null, null)?.use { cursor ->
                 if (!cursor.moveToFirst()) return@use null
                 fun value(key: String): String = cursor.getColumnIndex(key).takeIf { it >= 0 }?.let { cursor.getString(it) }.orEmpty().trim()

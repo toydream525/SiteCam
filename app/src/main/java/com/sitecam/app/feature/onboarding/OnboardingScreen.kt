@@ -45,8 +45,8 @@ private val guideArtwork = arrayOf("project", "capture", "media", "archive")
 fun OnboardingScreen(
     isReplay: Boolean,
     onFinish: () -> Unit,
-    onNavigateBack: (() -> Unit)? = null,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onNavigateBack: (() -> Unit)? = null
 ) {
     var pageIndex by rememberSaveable { mutableIntStateOf(0) }
     val page = guidePages[pageIndex]
